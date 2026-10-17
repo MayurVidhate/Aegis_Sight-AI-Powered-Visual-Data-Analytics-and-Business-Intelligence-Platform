@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node
+frontend/node_modules/
+frontend/dist/
+
+# App data
+backend/data/
+*.db
+
+# Models (large binary weights)
+backend/models/*.pt
+backend/models/*.onnx
+backend/models/*.engine
+!backend/models/README.md
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
+
+
+# Additional project exclusions
+backend/venv/
+backend/__pycache__/
+backend/.pytest_cache/
+frontend/.env
+frontend/.env.*
+backend/.env
+backend/.env.*
+backend/ppe_training/
+backend/uploads/
+backend/reports/
+*.log
+
+# Exclude local datasets and training files
+backend/datasets/
+backend/ppe_training/
+backend/models/*.pt
+backend/models/*.pth
+backend/models/*.onnx
+
+backend/yolov8n.pt

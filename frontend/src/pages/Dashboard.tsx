@@ -1,0 +1,356 @@
+import { AlertTriangle, CheckCircle2, ClipboardList, Cpu, Eye, ScanLine } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { api } from "../api";
+import { EmptyState, ErrorBanner, LoadingBlock } from "../components/EmptyState";
+import { StatCard } from "../components/StatCard";
+import { StatusBadge } from "../components/StatusBadge";
+import type { DashboardStats } from "../types";
+
+const STATUS_COLORS: Record<string, string> = {
+  potential_violation: "#fbbf24",
+  needs_review: "#38bdf8",
+  confirmed_violation: "#f87171",
+  cleared: "#34d399",
+};
+
+export function DashboardPage() {
+  const [data, setData] = useState<DashboardStats | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    api
+      .dashboard()
+      .then(setData)
+      .catch((err: Error) => setError(err.message))
+      .finally(() => setLoading(false));
+  }, []);
+
+  if (loading) return <LoadingBlock label="Loading live dashboard…" />;
+  if (error) return <ErrorBanner message={error} />;
+  if (!data) return null;
+
+  return (
+    <div className="space-y-6">
+      <header>
+        <p className="text-xs uppercase tracking-[0.25em] text-teal-300">Operations</p>
+        <h1 className="mt-1 text-3xl font-semibold text-white">Safety monitoring</h1>
+        <p className="mt-2 max-w-3xl text-sm text-slate-400">
+          Counts come from stored jobs and reviews. Nothing is invented when the model is missing or idle.
+        </p>
+      </header>
+
+      {!data.model.ready || !data.model.ppe_capable ? (
+        <div className="rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
+          {data.model.message}
+          <Link className="ml-2 underline decoration-amber-300" to="/settings">
+            Open settings
+          </Link>
+        </div>
+      ) : null}
+
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Jobs" value={data.total_jobs} hint={`${data.completed_jobs} completed`} icon={ClipboardList} />
+        <StatCard label="Detections" value={data.total_detections} hint="Boxes stored from the model" icon={ScanLine} />
+        <StatCard
+          label="Potential"
+          value={data.potential_violations}
+          hint="Automated PPE gaps, not yet confirmed"
+          icon={AlertTriangle}
+        />
+        <StatCard label="Needs review" value={data.needs_review} hint="Class or person uncertainty" icon={Eye} />
+        <StatCard label="Confirmed" value={data.confirmed_violations} hint="Human confirmed" icon={CheckCircle2} />
+        <StatCard label="Cleared" value={data.cleared} hint="Human dismissed" icon={CheckCircle2} />
+        <StatCard label="In progress" value={data.processing_jobs} hint="Pending or processing" icon={Cpu} />
+        <StatCard label="Failed jobs" value={data.failed_jobs} hint="Read errors on History" icon={AlertTriangle} />
+      </section>
+
+      <section className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
+        <div className="rounded-2xl border border-white/10 bg-navy-800/70 p-4 shadow-panel">
+          <h2 className="text-sm font-semibold text-white">Jobs in the last 7 days</h2>
+          {data.jobs_by_day.every((row) => row.jobs === 0) ? (
+            <div className="mt-4">
+              <EmptyState title="No jobs yet">Upload an image or video on Analyze to populate this chart.</EmptyState>
+            </div>
+          ) : (
+            <div className="mt-4 h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data.jobs_by_day}>
+                  <CartesianGrid stroke="rgba(255,255,255,0.06)" vertical={false} />
+                  <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} />
+                  <YAxis allowDecimals={false} stroke="#94a3b8" fontSize={11} />
+                  <Tooltip
+                    contentStyle={{ background: "#102037", border: "1px solid #23415f", borderRadius: 12 }}
+                  />
+                  <Bar dataKey="jobs" fill="#22d3ee" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+        
+<div className="rounded-2xl border border-white/10 bg-navy-800/70 p-4 shadow-panel">
+  <h2 className="text-sm font-semibold text-white">
+    Violation status breakdown
+  </h2>
+  <p className="mt-1 text-xs text-slate-400">
+    Distribution of stored violation statuses
+  </p>
+
+  {data.violations_by_status.length === 0 ||
+  data.violations_by_status.every((row) => row.count === 0) ? (
+    <div className="mt-4">
+      <EmptyState title="No violation data yet">
+        Process an image or video to populate this chart.
+      </EmptyState>
+    </div>
+  ) : (
+    <div className="mt-4 h-64">
+      <ResponsiveContainer width="100%" height="100%">
+        <PieChart>
+          <Pie
+            data={data.violations_by_status}
+            dataKey="count"
+            nameKey="status"
+            cx="50%"
+            cy="45%"
+            innerRadius={55}
+            outerRadius={85}
+            paddingAngle={3}
+          >
+            {data.violations_by_status.map((row) => (
+              <Cell
+                key={row.status}
+                fill={STATUS_COLORS[row.status.toLowerCase()] ?? "#94a3b8"}
+              />
+            ))}
+          </Pie>
+          <Tooltip
+            contentStyle={{
+              background: "#102037",
+              border: "1px solid #23415f",
+              borderRadius: 12,
+              color: "#ffffff",
+            }}
+          />
+          <Legend verticalAlign="bottom" />
+        </PieChart>
+      </ResponsiveContainer>
+    </div>
+  )}
+</div>
+
+      </section>
+
+      <section className="grid gap-4 lg:grid-cols-2">
+        <div className="rounded-2xl border border-white/10 bg-navy-800/70 p-4 shadow-panel">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-white">Recent detections</h2>
+            <Link to="/history" className="text-xs text-cyan-300">
+              View history
+            </Link>
+          </div>
+          {data.recent_jobs.length === 0 ? (
+            <p className="mt-4 text-sm text-slate-400">No analysis jobs stored yet.</p>
+          ) : (
+            <ul className="mt-4 space-y-3">
+              {data.recent_jobs.map((job) => (
+                <li key={job.id}>
+                  <Link to={`/history/${job.id}`} className="block rounded-xl bg-white/5 px-3 py-3 hover:bg-white/10">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="truncate text-sm text-white">{job.original_filename}</p>
+                      <StatusBadge value={job.status} />
+                    </div>
+                    <p className="mt-1 text-xs text-slate-400">
+                      {new Date(job.created_at).toLocaleString()} · {job.detection_count} boxes
+                    </p>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="rounded-2xl border border-white/10 bg-navy-800/70 p-4 shadow-panel">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-white">Violation feed</h2>
+            <Link to="/violations" className="text-xs text-cyan-300">
+              Review queue
+            </Link>
+          </div>
+          {data.recent_violations.length === 0 ? (
+            <p className="mt-4 text-sm text-slate-400">No violations stored yet.</p>
+          ) : (
+            <ul className="mt-4 space-y-3">
+              {data.recent_violations.map((item) => (
+                <li key={item.id} className="rounded-xl bg-white/5 px-3 py-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-sm text-white">{item.rule_name}</p>
+                    <StatusBadge value={item.status} />
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-xs text-slate-400">{item.reason}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+
+      
+      
+      <section className="grid gap-4 xl:grid-cols-2">
+        <div className="rounded-2xl border border-white/10 bg-navy-800/70 p-4 shadow-panel">
+          <h2 className="text-sm font-semibold text-white">
+            Violations by PPE category
+          </h2>
+          <p className="mt-1 text-xs text-slate-400">
+            Stored violation records grouped by safety rule
+          </p>
+
+          {data.violations_by_category.length === 0 ? (
+            <div className="mt-4">
+              <EmptyState title="No category data yet">
+                Violation categories will appear after records are stored.
+              </EmptyState>
+            </div>
+          ) : (
+            <div className="mt-4 h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data.violations_by_category}>
+                  <CartesianGrid
+                    stroke="rgba(255,255,255,0.06)"
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="category"
+                    stroke="#94a3b8"
+                    fontSize={11}
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    stroke="#94a3b8"
+                    fontSize={11}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      background: "#102037",
+                      border: "1px solid #23415f",
+                      borderRadius: 12,
+                    }}
+                  />
+                  <Bar
+                    dataKey="count"
+                    name="Violation records"
+                    fill="#22d3ee"
+                    radius={[6, 6, 0, 0]}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-2xl border border-white/10 bg-navy-800/70 p-4 shadow-panel">
+          <h2 className="text-sm font-semibold text-white">
+            Daily violation trend
+          </h2>
+          <p className="mt-1 text-xs text-slate-400">
+            Violation records created over the last 7 days
+          </p>
+
+          <div className="mt-4 h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={data.violations_by_day}>
+                <CartesianGrid
+                  stroke="rgba(255,255,255,0.06)"
+                  vertical={false}
+                />
+                <XAxis
+                  dataKey="date"
+                  stroke="#94a3b8"
+                  fontSize={11}
+                />
+                <YAxis
+                  allowDecimals={false}
+                  stroke="#94a3b8"
+                  fontSize={11}
+                />
+                <Tooltip
+                  contentStyle={{
+                    background: "#102037",
+                    border: "1px solid #23415f",
+                    borderRadius: 12,
+                  }}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="violations"
+                  name="Violation records"
+                  stroke="#f87171"
+                  strokeWidth={3}
+                  dot={{ r: 4, fill: "#f87171" }}
+                  activeDot={{ r: 6 }}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </section>
+
+
+
+
+      <section className="rounded-2xl border border-white/10 bg-navy-800/70 p-4 shadow-panel">
+        <h2 className="text-sm font-semibold text-white">
+          Safety analysis workflow
+        </h2>
+        <p className="mt-1 text-xs text-slate-400">
+          How Aegis Sight processes an inspection
+        </p>
+
+        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {[
+            { number: "01", title: "Upload", detail: "Select image or video" },
+            { number: "02", title: "AI Detection", detail: "Find visible PPE" },
+            { number: "03", title: "Rule Evaluation", detail: "Evaluate available evidence" },
+            { number: "04", title: "Human Review", detail: "Verify uncertain findings" },
+            { number: "05", title: "Report", detail: "Export inspection results" },
+          ].map((step, index) => (
+            <div key={step.number} className="relative rounded-xl border border-cyan-400/20 bg-white/5 p-4">
+              <p className="text-xs font-semibold tracking-widest text-cyan-300">
+                STEP {step.number}
+              </p>
+              <h3 className="mt-2 text-sm font-semibold text-white">
+                {step.title}
+              </h3>
+              <p className="mt-1 text-xs leading-5 text-slate-400">
+                {step.detail}
+              </p>
+              {index < 4 && (
+                <div className="mt-3 hidden text-cyan-300 lg:block" aria-hidden="true">
+                  ↓ Next step
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+
+    </div>
+  );
+}
