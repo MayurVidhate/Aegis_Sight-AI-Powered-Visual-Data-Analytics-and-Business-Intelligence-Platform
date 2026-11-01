@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 
 class ModelStatus(BaseModel):
@@ -120,6 +120,17 @@ class JobDetail(JobSummary):
     evidence: list[EvidenceOut]
 
 
+class DocumentAnalytics(BaseModel):
+    total_documents: int = 0
+    processed_documents: int = 0
+    processing_documents: int = 0
+    uploaded_documents: int = 0
+    failed_documents: int = 0
+    extracted_safety_rules: int = 0
+    extracted_hazards: int = 0
+    search_queries: int = 0
+
+
 class DashboardStats(BaseModel):
     total_jobs: int
     completed_jobs: int
@@ -137,6 +148,126 @@ class DashboardStats(BaseModel):
     recent_violations: list[ViolationOut]
     violations_by_category: list[dict[str, int | str]]
     violations_by_day: list[dict[str, int | str]]
+    document_intelligence: DocumentAnalytics = Field(default_factory=DocumentAnalytics)
+
+
+class RegisterIn(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    full_name: str = Field(default="", max_length=120)
+
+    @field_validator("password")
+    @classmethod
+    def password_strength(cls, value: str) -> str:
+        if value.strip() != value or " " in value.strip() and len(value.strip()) < 8:
+            pass
+        if not any(ch.isalpha() for ch in value) or not any(ch.isdigit() for ch in value):
+            raise ValueError("Password must include at least one letter and one number.")
+        return value
+
+
+class LoginIn(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
+class UserOut(BaseModel):
+    id: int
+    email: EmailStr
+    full_name: str
+    created_at: datetime
+
+
+class UserUpdateIn(BaseModel):
+    full_name: str | None = Field(default=None, max_length=120)
+    current_password: str | None = None
+    new_password: str | None = Field(default=None, min_length=8, max_length=128)
+
+
+class ForgotPasswordIn(BaseModel):
+    email: EmailStr
+
+
+class ForgotPasswordOut(BaseModel):
+    message: str
+    reset_url: str | None = None
+
+
+class ResetPasswordIn(BaseModel):
+    token: str
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class DocumentOut(BaseModel):
+    id: str
+    original_filename: str
+    file_ext: str
+    content_type: str
+    size_bytes: int
+    status: str
+    error_message: str | None
+    page_count: int
+    char_count: int
+    needs_ocr: bool
+    created_at: datetime
+    processed_at: datetime | None
+    duplicate: bool = False
+
+
+class DocumentPageOut(BaseModel):
+    page_number: int
+    text: str
+
+
+class DocumentPreviewOut(BaseModel):
+    document: DocumentOut
+    pages: list[DocumentPageOut]
+
+
+class ExtractedItemOut(BaseModel):
+    id: int
+    document_id: str
+    document_name: str
+    category: str
+    content: str
+    source_passage: str
+    page_number: int
+    created_at: datetime
+    status: str
+
+
+class KnowledgeSearchIn(BaseModel):
+    query: str = Field(min_length=2, max_length=2000)
+    limit: int = Field(default=8, ge=1, le=25)
+
+
+class KnowledgeHitOut(BaseModel):
+    document_id: str
+    document_name: str
+    page_number: int
+    passage: str
+    score: float
+
+
+class KnowledgeSearchOut(BaseModel):
+    query: str
+    answer: str
+    results: list[KnowledgeHitOut]
+
+
+class KnowledgeStatisticsOut(BaseModel):
+    total_documents: int
+    processed_documents: int
+    processing_documents: int
+    failed_documents: int
+    chunk_count: int
+    extraction_count: int
+    search_queries: int
 
 
 class ReportQuery(BaseModel):

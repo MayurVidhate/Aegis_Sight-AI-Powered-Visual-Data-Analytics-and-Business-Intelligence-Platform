@@ -27,8 +27,8 @@ export function AppShell() {
             <Activity className="h-5 w-5" />
           </div>
           <div>
-            <p className="text-sm font-semibold tracking-wide text-white">Visual Processing</p>
-            <p className="text-[11px] uppercase tracking-[0.2em] text-teal-300/80">& Safety detection</p>
+            <p className="text-sm font-semibold tracking-wide text-white">AEGIS SIGHT</p>
+            <p className="text-[11px] uppercase tracking-[0.2em] text-teal-300/80">SAFETY DETECTION </p>
           </div>
         </div>
         <nav className="mt-6 grid grid-cols-2 gap-2 lg:grid-cols-1">

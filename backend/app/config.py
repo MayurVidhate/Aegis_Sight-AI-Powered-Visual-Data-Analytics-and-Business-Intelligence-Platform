@@ -6,6 +6,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
 UPLOAD_DIR = DATA_DIR / "uploads"
 RESULT_DIR = DATA_DIR / "results"
+DOCUMENTS_DIR = DATA_DIR / "documents"
 MODELS_DIR = BASE_DIR / "models"
 
 
@@ -16,8 +17,21 @@ class Settings(BaseSettings):
     database_url: str = f"sqlite:///{(DATA_DIR / 'app.db').as_posix()}"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     max_upload_mb: int = 80
+    max_document_mb: int = 25
     default_model_path: str = str(MODELS_DIR / "ppe.pt")
     public_media_prefix: str = "/media"
+    secret_key: str = "dev-only-change-with-SAFETY_SECRET_KEY"
+    jwt_algorithm: str = "HS256"
+    jwt_expire_minutes: int = 60 * 24 * 7
+    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    auth_dev_reset: bool = True
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_use_tls: bool = True
+    frontend_origin: str = "http://127.0.0.1:5173"
 
     def cors_origin_list(self) -> list[str]:
         return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
@@ -30,4 +44,5 @@ def ensure_directories() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     RESULT_DIR.mkdir(parents=True, exist_ok=True)
+    DOCUMENTS_DIR.mkdir(parents=True, exist_ok=True)
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
