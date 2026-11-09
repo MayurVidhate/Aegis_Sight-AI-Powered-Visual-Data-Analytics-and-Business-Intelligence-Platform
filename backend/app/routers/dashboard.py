@@ -6,10 +6,18 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
 from app.deps import detector_from_app
-from app.models import Detection, DetectionJob, SafetyRule, Violation
+from app.models import (
+    Detection,
+    DetectionJob,
+    ExtractedSafetyItem,
+    SafetyDocument,
+    SafetyRule,
+    SearchQueryLog,
+    Violation,
+)
 from app.routers.jobs import to_summary, to_violation
 from app.routers.settings import build_model_status
-from app.schemas import DashboardStats
+from app.schemas import DashboardStats, DocumentAnalytics
 from app.services.detector import Detector
 from app.services.storage import get_or_create_settings
 
@@ -45,8 +53,6 @@ def dashboard(db: Session = Depends(get_db), detector: Detector = Depends(detect
         jobs_by_day.append({"date": day, "jobs": by_day_map.get(day, 0)})
 
     status_keys = ["potential_violation", "needs_review", "confirmed_violation", "cleared"]
-
-
 
     category_rows = (
         db.query(Violation.rule_key, func.count(Violation.id))
@@ -85,6 +91,45 @@ def dashboard(db: Session = Depends(get_db), detector: Detector = Depends(detect
         .all()
     )
 
+    # Document intelligence real analytics
+    total_docs = db.query(func.count(SafetyDocument.id)).scalar() or 0
+    processed_docs = (
+        db.query(func.count(SafetyDocument.id)).filter(SafetyDocument.status == "processed").scalar() or 0
+    )
+    processing_docs = (
+        db.query(func.count(SafetyDocument.id))
+        .filter(SafetyDocument.status.in_(["uploaded", "processing"]))
+        .scalar()
+        or 0
+    )
+    failed_docs = (
+        db.query(func.count(SafetyDocument.id)).filter(SafetyDocument.status == "failed").scalar() or 0
+    )
+    extracted_rules = (
+        db.query(func.count(ExtractedSafetyItem.id))
+        .filter(ExtractedSafetyItem.category.in_(["safety_rules", "compliance_requirements", "ppe_requirements"]))
+        .scalar()
+        or 0
+    )
+    extracted_hazards = (
+        db.query(func.count(ExtractedSafetyItem.id))
+        .filter(ExtractedSafetyItem.category.in_(["workplace_hazards", "safety_violations", "inspection_findings"]))
+        .scalar()
+        or 0
+    )
+    search_queries = db.query(func.count(SearchQueryLog.id)).scalar() or 0
+
+    document_intelligence = DocumentAnalytics(
+        total_documents=int(total_docs),
+        processed_documents=int(processed_docs),
+        processing_documents=int(processing_docs),
+        uploaded_documents=int(total_docs - processed_docs - failed_docs),
+        failed_documents=int(failed_docs),
+        extracted_safety_rules=int(extracted_rules),
+        extracted_hazards=int(extracted_hazards),
+        search_queries=int(search_queries),
+    )
+
     return DashboardStats(
         total_jobs=count_jobs(),
         completed_jobs=count_jobs("completed"),
@@ -102,4 +147,5 @@ def dashboard(db: Session = Depends(get_db), detector: Detector = Depends(detect
         violations_by_day=violations_by_day,
         recent_jobs=[to_summary(job) for job in recent_jobs],
         recent_violations=[to_violation(row) for row in recent_violations],
+        document_intelligence=document_intelligence,
     )

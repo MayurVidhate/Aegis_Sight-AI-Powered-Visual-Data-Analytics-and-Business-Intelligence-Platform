@@ -41,6 +41,7 @@ def process_job(job_id: str, detector: Detector) -> None:
             _process_video(db, detector, job, source, settings_row, rules, info.class_names)
         job.status = "completed"
         job.completed_at = datetime.now(timezone.utc)
+        db.flush()
         job.detection_count = db.query(Detection).filter(Detection.job_id == job.id).count()
         job.violation_count = db.query(Violation).filter(Violation.job_id == job.id).count()
         db.commit()

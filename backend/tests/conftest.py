@@ -44,7 +44,9 @@ def fake_detector() -> FakeDetector:
 
 
 @pytest.fixture()
-def client(db_session: Session, fake_detector: FakeDetector, monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]:
+def client(
+    db_session: Session, fake_detector: FakeDetector, monkeypatch: pytest.MonkeyPatch
+) -> Generator[TestClient, None, None]:
     TestingSession = sessionmaker(bind=db_session.get_bind(), autoflush=False, autocommit=False, future=True)
 
     def override_get_db():
@@ -57,6 +59,7 @@ def client(db_session: Session, fake_detector: FakeDetector, monkeypatch: pytest
     app.dependency_overrides[get_db] = override_get_db
     monkeypatch.setattr("app.database.SessionLocal", TestingSession)
     monkeypatch.setattr("app.services.pipeline.SessionLocal", TestingSession)
+    monkeypatch.setattr("app.routers.documents.SessionLocal", TestingSession)
 
     with TestClient(app) as test_client:
         yield test_client

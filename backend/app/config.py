@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -8,6 +9,11 @@ UPLOAD_DIR = DATA_DIR / "uploads"
 RESULT_DIR = DATA_DIR / "results"
 DOCUMENTS_DIR = DATA_DIR / "documents"
 MODELS_DIR = BASE_DIR / "models"
+AGENT_DIR = DATA_DIR / "agent"
+
+# Ensure local writable caches for Matplotlib and Ultralytics
+os.environ.setdefault("MPLCONFIGDIR", str(DATA_DIR / ".mpl"))
+os.environ.setdefault("YOLO_CONFIG_DIR", str(DATA_DIR / ".yolo"))
 
 
 class Settings(BaseSettings):
@@ -31,6 +37,9 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from: str = ""
     smtp_use_tls: bool = True
+    supervisor_email: str = "safety-supervisor@aegis-sight.local"
+    llm_api_key: str = ""
+    llm_model: str = "gemini-1.5-flash"
     frontend_origin: str = "http://127.0.0.1:5173"
 
     def cors_origin_list(self) -> list[str]:
@@ -46,3 +55,6 @@ def ensure_directories() -> None:
     RESULT_DIR.mkdir(parents=True, exist_ok=True)
     DOCUMENTS_DIR.mkdir(parents=True, exist_ok=True)
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    AGENT_DIR.mkdir(parents=True, exist_ok=True)
+    (DATA_DIR / ".mpl").mkdir(parents=True, exist_ok=True)
+    (DATA_DIR / ".yolo").mkdir(parents=True, exist_ok=True)

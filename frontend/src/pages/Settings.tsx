@@ -1,14 +1,30 @@
 import { type FormEvent, useEffect, useState } from "react";
+import { CheckCircle2, User as UserIcon } from "lucide-react";
 import { api } from "../api";
 import { ErrorBanner, LoadingBlock } from "../components/EmptyState";
 import { StatusBadge } from "../components/StatusBadge";
+import { useAuth } from "../context/AuthContext";
 import type { AppSettings, SafetyRule } from "../types";
 
 export function SettingsPage() {
+  const { user, isAuthenticated, updateProfile } = useAuth();
+  const [profileName, setProfileName] = useState("");
+  const [currentPass, setCurrentPass] = useState("");
+  const [newPass, setNewPass] = useState("");
+  const [profileMsg, setProfileMsg] = useState("");
+  const [profileErr, setProfileErr] = useState("");
+  const [profileLoading, setProfileLoading] = useState(false);
+
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [rules, setRules] = useState<SafetyRule[]>([]);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
+
+  useEffect(() => {
+    if (user?.full_name) {
+      setProfileName(user.full_name);
+    }
+  }, [user]);
 
   async function load() {
     try {
@@ -23,6 +39,27 @@ export function SettingsPage() {
   useEffect(() => {
     load();
   }, []);
+
+  async function handleUpdateProfile(e: FormEvent) {
+    e.preventDefault();
+    setProfileErr("");
+    setProfileMsg("");
+    setProfileLoading(true);
+    try {
+      await updateProfile(
+        profileName || undefined,
+        currentPass || undefined,
+        newPass || undefined
+      );
+      setProfileMsg("Profile updated successfully.");
+      setCurrentPass("");
+      setNewPass("");
+    } catch (err) {
+      setProfileErr(err instanceof Error ? err.message : "Profile update failed.");
+    } finally {
+      setProfileLoading(false);
+    }
+  }
 
   async function saveSettings(event: FormEvent) {
     event.preventDefault();
@@ -67,84 +104,164 @@ export function SettingsPage() {
     <div className="space-y-6">
       <header>
         <p className="text-xs uppercase tracking-[0.25em] text-teal-300">Configuration</p>
-        <h1 className="mt-1 text-3xl font-semibold text-white">Model and rules</h1>
+        <h1 className="mt-1 text-3xl font-semibold text-white">System Settings</h1>
+        <p className="mt-1 text-sm text-slate-400">
+          Configure YOLO detection thresholds, class mappings, and reviewer account credentials.
+        </p>
       </header>
-      {error ? <ErrorBanner message={error} /> : null}
-      {saved ? <p className="text-sm text-teal-300">{saved}</p> : null}
 
-      <section className="rounded-2xl border border-white/10 bg-navy-800/70 p-5 shadow-panel">
-        <h2 className="text-sm font-semibold text-white">Configured model</h2>
-        <p className="mt-2 text-sm text-slate-300">{settings.model.message}</p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <StatusBadge value={settings.model.ready ? "completed" : "failed"} />
-          <StatusBadge value={settings.model.ppe_capable ? "cleared" : "needs_review"} />
-        </div>
-        {settings.model.class_names.length ? (
-          <p className="mt-3 text-xs leading-6 text-slate-400">Classes: {settings.model.class_names.join(", ")}</p>
-        ) : (
-          <p className="mt-3 text-xs text-slate-400">
-            Place a PPE-trained <code>ppe.pt</code> under <code>backend/models</code> or set a full path below.
-            Generic COCO weights usually include <code>person</code> only, not helmets or vests.
+      {/* Account Profile & Security Section */}
+      {isAuthenticated && user && (
+        <section className="rounded-2xl border border-purple-500/20 bg-navy-800/80 p-5 shadow-panel">
+          <div className="flex items-center gap-2">
+            <UserIcon className="h-4 w-4 text-purple-400" />
+            <h2 className="text-sm font-semibold text-white">Officer Account Profile & Security</h2>
+          </div>
+          <p className="mt-1 text-xs text-slate-400">
+            Signed in as <strong className="text-purple-300">{user.email}</strong> • Role: Safety Reviewer
           </p>
-        )}
-      </section>
 
-      <form onSubmit={saveSettings} className="grid gap-4 rounded-2xl border border-white/10 bg-navy-800/70 p-5 md:grid-cols-2">
-        <label className="text-sm md:col-span-2">
-          Model path
+          {profileMsg && (
+            <div className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+              <span>{profileMsg}</span>
+            </div>
+          )}
+
+          {profileErr && (
+            <div className="mt-3 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-300">
+              {profileErr}
+            </div>
+          )}
+
+          <form onSubmit={handleUpdateProfile} className="mt-4 grid gap-4 md:grid-cols-3">
+            <label className="text-xs text-slate-400">
+              Full Name
+              <input
+                type="text"
+                value={profileName}
+                onChange={(e) => setProfileName(e.target.value)}
+                className="mt-2 w-full rounded-xl border border-white/10 bg-navy-900 px-3 py-2 text-sm text-white"
+                placeholder="Officer Name"
+              />
+            </label>
+
+            <label className="text-xs text-slate-400">
+              Current Password (to change)
+              <input
+                type="password"
+                value={currentPass}
+                onChange={(e) => setCurrentPass(e.target.value)}
+                className="mt-2 w-full rounded-xl border border-white/10 bg-navy-900 px-3 py-2 text-sm text-white"
+                placeholder="Current password"
+              />
+            </label>
+
+            <label className="text-xs text-slate-400">
+              New Password
+              <input
+                type="password"
+                value={newPass}
+                onChange={(e) => setNewPass(e.target.value)}
+                className="mt-2 w-full rounded-xl border border-white/10 bg-navy-900 px-3 py-2 text-sm text-white"
+                placeholder="Minimum 8 characters"
+              />
+            </label>
+
+            <div className="md:col-span-3">
+              <button
+                type="submit"
+                disabled={profileLoading}
+                className="rounded-xl bg-purple-600 px-4 py-2 text-xs font-semibold text-white shadow-md shadow-purple-900/40 hover:bg-purple-500 disabled:opacity-50"
+              >
+                {profileLoading ? "Updating Profile..." : "Update Account Profile"}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {error ? <ErrorBanner message={error} /> : null}
+      {saved ? (
+        <div className="rounded-xl border border-teal-500/30 bg-teal-500/10 px-4 py-2 text-sm text-teal-200">
+          {saved}
+        </div>
+      ) : null}
+
+      <div className="rounded-2xl border border-white/10 bg-navy-800/70 p-4">
+        <h2 className="text-sm font-semibold text-white">YOLO Model Status</h2>
+        <p className="mt-1 text-xs text-slate-400">{settings.model.message}</p>
+        <p className="mt-2 text-xs text-slate-400">
+          Loaded classes:{" "}
+          <span className="font-mono text-cyan-300">
+            {settings.model.class_names.length ? settings.model.class_names.join(", ") : "none"}
+          </span>
+        </p>
+      </div>
+
+      <form onSubmit={saveSettings} className="grid gap-4 md:grid-cols-2">
+        <label className="text-xs text-slate-400 md:col-span-2">
+          Model path (.pt file)
           <input
+            type="text"
             value={settings.model_path}
             onChange={(e) => setSettings({ ...settings, model_path: e.target.value })}
-            className="mt-2 w-full rounded-xl border border-white/10 bg-navy-900 px-3 py-2"
+            className="mt-2 w-full rounded-xl border border-white/10 bg-navy-900 px-3 py-2 font-mono text-sm text-white"
           />
         </label>
-        <label className="text-sm">
-          Confidence threshold
+        <label className="text-xs text-slate-400">
+          Confidence threshold ({settings.confidence_threshold})
           <input
-            type="number"
-            step="0.01"
-            min={0.05}
-            max={0.95}
+            type="range"
+            min={0.1}
+            max={0.9}
+            step={0.05}
             value={settings.confidence_threshold}
             onChange={(e) => setSettings({ ...settings, confidence_threshold: Number(e.target.value) })}
-            className="mt-2 w-full rounded-xl border border-white/10 bg-navy-900 px-3 py-2"
+            className="mt-2 w-full"
           />
         </label>
-        <label className="text-sm">
-          IoU threshold
+        <label className="text-xs text-slate-400">
+          IoU threshold ({settings.iou_threshold})
           <input
-            type="number"
-            step="0.01"
-            min={0.05}
-            max={0.95}
+            type="range"
+            min={0.1}
+            max={0.9}
+            step={0.05}
             value={settings.iou_threshold}
             onChange={(e) => setSettings({ ...settings, iou_threshold: Number(e.target.value) })}
-            className="mt-2 w-full rounded-xl border border-white/10 bg-navy-900 px-3 py-2"
+            className="mt-2 w-full"
           />
         </label>
-        <label className="text-sm">
-          Video sample FPS
+        <label className="text-xs text-slate-400">
+          Video sampling (FPS)
           <input
             type="number"
-            step="0.1"
+            min={0.2}
+            max={5}
+            step={0.2}
             value={settings.video_sample_fps}
             onChange={(e) => setSettings({ ...settings, video_sample_fps: Number(e.target.value) })}
             className="mt-2 w-full rounded-xl border border-white/10 bg-navy-900 px-3 py-2"
           />
         </label>
-        <label className="text-sm">
-          Max video frames
+        <label className="text-xs text-slate-400">
+          Max frames per video
           <input
             type="number"
+            min={5}
+            max={300}
             value={settings.max_video_frames}
             onChange={(e) => setSettings({ ...settings, max_video_frames: Number(e.target.value) })}
             className="mt-2 w-full rounded-xl border border-white/10 bg-navy-900 px-3 py-2"
           />
         </label>
-        <label className="text-sm">
+        <label className="text-xs text-slate-400 md:col-span-2">
           Max upload (MB)
           <input
             type="number"
+            min={1}
+            max={500}
             value={settings.max_upload_mb}
             onChange={(e) => setSettings({ ...settings, max_upload_mb: Number(e.target.value) })}
             className="mt-2 w-full rounded-xl border border-white/10 bg-navy-900 px-3 py-2"

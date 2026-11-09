@@ -1,4 +1,14 @@
-import { AlertTriangle, CheckCircle2, ClipboardList, Cpu, Eye, ScanLine } from "lucide-react";
+import {
+  AlertTriangle,
+  BookOpen,
+  CheckCircle2,
+  ClipboardList,
+  Cpu,
+  Eye,
+  FileText,
+  ScanLine,
+  Sparkles,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -314,6 +324,71 @@ export function DashboardPage() {
 
 
 
+
+      {data.document_intelligence && (
+        <section className="rounded-2xl border border-purple-500/20 bg-gradient-to-r from-navy-900/90 via-purple-950/20 to-navy-900/90 p-5 shadow-panel">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-purple-400" />
+                <h2 className="text-sm font-semibold text-white">Document Intelligence & Knowledge Engine</h2>
+              </div>
+              <p className="mt-1 text-xs text-slate-400">
+                Ground-truth safety manuals, OSHA standards, and vectorized rules powering AI compliance.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Link
+                to="/documents"
+                className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white"
+              >
+                <FileText className="h-3.5 w-3.5 text-cyan-400" />
+                <span>Documents ({data.document_intelligence.total_documents})</span>
+              </Link>
+              <Link
+                to="/knowledge"
+                className="flex items-center gap-1.5 rounded-xl bg-purple-600 px-3 py-1.5 text-xs font-semibold text-white shadow-md shadow-purple-900/30 transition hover:bg-purple-500"
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                <span>Knowledge Base</span>
+              </Link>
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-xl border border-white/5 bg-white/[0.02] p-3">
+              <p className="text-[11px] font-medium text-slate-400">Indexed Documents</p>
+              <p className="mt-1 text-xl font-bold text-white">
+                {data.document_intelligence.processed_documents}
+              </p>
+              <p className="mt-0.5 text-[10px] text-slate-500">
+                {data.document_intelligence.total_documents} total in repository
+              </p>
+            </div>
+            <div className="rounded-xl border border-white/5 bg-white/[0.02] p-3">
+              <p className="text-[11px] font-medium text-purple-300">Extracted Rules</p>
+              <p className="mt-1 text-xl font-bold text-purple-400">
+                {data.document_intelligence.extracted_safety_rules}
+              </p>
+              <p className="mt-0.5 text-[10px] text-purple-400/70">Verified policy rules</p>
+            </div>
+            <div className="rounded-xl border border-white/5 bg-white/[0.02] p-3">
+              <p className="text-[11px] font-medium text-amber-300">Cataloged Hazards</p>
+              <p className="mt-1 text-xl font-bold text-amber-400">
+                {data.document_intelligence.extracted_hazards}
+              </p>
+              <p className="mt-0.5 text-[10px] text-amber-400/70">Workplace risk factors</p>
+            </div>
+            <div className="rounded-xl border border-white/5 bg-white/[0.02] p-3">
+              <p className="text-[11px] font-medium text-emerald-300">Semantic Queries</p>
+              <p className="mt-1 text-xl font-bold text-emerald-400">
+                {data.document_intelligence.search_queries}
+              </p>
+              <p className="mt-0.5 text-[10px] text-emerald-400/70">Ground-truth retrievals</p>
+            </div>
+          </div>
+        </section>
+      )}
 
       <section className="rounded-2xl border border-white/10 bg-navy-800/70 p-4 shadow-panel">
         <h2 className="text-sm font-semibold text-white">

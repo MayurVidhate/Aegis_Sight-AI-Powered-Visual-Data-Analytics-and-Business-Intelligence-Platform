@@ -159,8 +159,8 @@ class RegisterIn(BaseModel):
     @field_validator("password")
     @classmethod
     def password_strength(cls, value: str) -> str:
-        if value.strip() != value or " " in value.strip() and len(value.strip()) < 8:
-            pass
+        if len(value.strip()) < 8:
+            raise ValueError("Password must be at least 8 characters long.")
         if not any(ch.isalpha() for ch in value) or not any(ch.isdigit() for ch in value):
             raise ValueError("Password must include at least one letter and one number.")
         return value
@@ -171,11 +171,6 @@ class LoginIn(BaseModel):
     password: str
 
 
-class TokenOut(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-
-
 class UserOut(BaseModel):
     id: int
     email: EmailStr
@@ -183,10 +178,27 @@ class UserOut(BaseModel):
     created_at: datetime
 
 
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserOut | None = None
+
+
 class UserUpdateIn(BaseModel):
     full_name: str | None = Field(default=None, max_length=120)
     current_password: str | None = None
     new_password: str | None = Field(default=None, min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def new_password_strength(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if len(value.strip()) < 8:
+            raise ValueError("New password must be at least 8 characters long.")
+        if not any(ch.isalpha() for ch in value) or not any(ch.isdigit() for ch in value):
+            raise ValueError("New password must include at least one letter and one number.")
+        return value
 
 
 class ForgotPasswordIn(BaseModel):
@@ -201,6 +213,15 @@ class ForgotPasswordOut(BaseModel):
 class ResetPasswordIn(BaseModel):
     token: str
     new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def new_password_strength(cls, value: str) -> str:
+        if len(value.strip()) < 8:
+            raise ValueError("Password must be at least 8 characters long.")
+        if not any(ch.isalpha() for ch in value) or not any(ch.isdigit() for ch in value):
+            raise ValueError("Password must include at least one letter and one number.")
+        return value
 
 
 class DocumentOut(BaseModel):
@@ -273,3 +294,124 @@ class KnowledgeStatisticsOut(BaseModel):
 class ReportQuery(BaseModel):
     status: str | None = None
     media_type: str | None = None
+
+
+# ==========================================
+# MILESTONE 3: AGENT & MULTIMODAL SCHEMAS
+# ==========================================
+
+
+class CitationOut(BaseModel):
+    document_id: str
+    document_name: str
+    page_number: int
+    passage: str
+    relevance_score: float
+
+
+class VisualDetectionItemOut(BaseModel):
+    class_name: str
+    confidence: float
+    box: list[float]  # [x1, y1, x2, y2]
+    status: str = "detected"
+
+
+class VisualInspectionSummaryOut(BaseModel):
+    worker_count: int = 0
+    detected_ppe: list[str] = []
+    missing_ppe: list[str] = []
+    uncertain_items: list[str] = []
+    annotated_evidence_url: str | None = None
+    raw_detections: list[VisualDetectionItemOut] = []
+
+
+class WorkflowStepStatus(BaseModel):
+    name: str
+    label: str
+    status: str  # "idle" | "running" | "completed" | "failed" | "awaiting_approval" | "logged_dev" | "skipped" | "not_configured"
+    message: str = ""
+    duration_ms: float = 0.0
+
+
+class IncidentSummaryOut(BaseModel):
+    id: str
+    title: str
+    description: str
+    category: str
+    severity: str
+    status: str
+    assigned_supervisor: str
+    visual_evidence_url: str | None = None
+    policy_reference: str | None = None
+    source_document: str | None = None
+    page_number: int | None = None
+    notification_status: str
+    created_at: datetime
+    reviewed_at: datetime | None = None
+    reviewed_by: str | None = None
+
+
+class AgentChatResponseOut(BaseModel):
+    conversation_id: str
+    message_id: str
+    query: str
+    answer: str
+    visual_findings: VisualInspectionSummaryOut | None = None
+    citations: list[CitationOut] = []
+    incident: IncidentSummaryOut | None = None
+    workflow_trace: list[WorkflowStepStatus] = []
+    recommended_actions: list[str] = []
+    created_at: datetime
+
+
+class AgentConversationOut(BaseModel):
+    id: str
+    title: str
+    message_count: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class AgentMessageOut(BaseModel):
+    id: str
+    conversation_id: str
+    sender: str
+    text: str
+    image_url: str | None = None
+    evidence_url: str | None = None
+    citations: list[CitationOut] = []
+    visual_findings: VisualInspectionSummaryOut | None = None
+    workflow_trace: list[WorkflowStepStatus] = []
+    incident: IncidentSummaryOut | None = None
+    created_at: datetime
+
+
+class IncidentApprovalIn(BaseModel):
+    action: str = "approve"  # "approve" | "reject" | "escalate"
+    notes: str | None = None
+    assigned_supervisor: str | None = None
+
+
+class EvaluationQueryDetail(BaseModel):
+    question: str
+    expected_document: str
+    expected_page: int
+    retrieved_document: str | None = None
+    retrieved_page: int | None = None
+    precision_at_k: float = 0.0
+    recall_at_k: float = 0.0
+    reciprocal_rank: float = 0.0
+    grounded_score: float = 0.0
+
+
+class EvaluationSummaryOut(BaseModel):
+    evaluation_run_id: str
+    dataset_name: str
+    total_queries: int
+    mean_precision_at_k: float
+    mean_recall_at_k: float
+    mean_reciprocal_rank: float
+    mean_grounding_score: float
+    mean_visual_accuracy: float
+    created_at: datetime
+    queries: list[EvaluationQueryDetail] = []

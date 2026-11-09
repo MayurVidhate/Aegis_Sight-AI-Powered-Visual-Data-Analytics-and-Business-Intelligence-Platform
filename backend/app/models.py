@@ -208,3 +208,95 @@ class SearchQueryLog(Base):
     query: Mapped[str] = mapped_column(Text)
     result_count: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AgentConversation(Base):
+    __tablename__ = "agent_conversations"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(255), default="Safety Inquiry")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    messages: Mapped[list["AgentMessage"]] = relationship(back_populates="conversation", cascade="all, delete-orphan")
+    incidents: Mapped[list["SafetyIncident"]] = relationship(back_populates="conversation")
+
+
+class AgentMessage(Base):
+    __tablename__ = "agent_messages"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(ForeignKey("agent_conversations.id", ondelete="CASCADE"), index=True)
+    sender: Mapped[str] = mapped_column(String(32), default="user")
+    text: Mapped[str] = mapped_column(Text)
+    image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    evidence_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    citations_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    visual_findings_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    workflow_trace_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    conversation: Mapped[AgentConversation] = relationship(back_populates="messages")
+
+
+class SafetyIncident(Base):
+    __tablename__ = "safety_incidents"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    conversation_id: Mapped[str | None] = mapped_column(ForeignKey("agent_conversations.id", ondelete="SET NULL"), nullable=True, index=True)
+    job_id: Mapped[str | None] = mapped_column(ForeignKey("detection_jobs.id", ondelete="SET NULL"), nullable=True, index=True)
+    violation_id: Mapped[int | None] = mapped_column(ForeignKey("violations.id", ondelete="SET NULL"), nullable=True)
+    title: Mapped[str] = mapped_column(String(255))
+    description: Mapped[str] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(String(80), default="PPE Non-Compliance")
+    severity: Mapped[str] = mapped_column(String(32), default="high")
+    status: Mapped[str] = mapped_column(String(32), default="awaiting_approval", index=True)
+    dedup_hash: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    assigned_supervisor: Mapped[str] = mapped_column(String(255))
+    visual_evidence_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    policy_reference: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    source_document: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    page_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    notification_status: Mapped[str] = mapped_column(String(32), default="pending")
+    audit_trail_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewed_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+    conversation: Mapped[AgentConversation | None] = relationship(back_populates="incidents")
+    notifications: Mapped[list["SupervisorNotification"]] = relationship(back_populates="incident", cascade="all, delete-orphan")
+
+
+class SupervisorNotification(Base):
+    __tablename__ = "supervisor_notifications"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    incident_id: Mapped[str] = mapped_column(ForeignKey("safety_incidents.id", ondelete="CASCADE"), index=True)
+    recipient: Mapped[str] = mapped_column(String(255))
+    subject: Mapped[str] = mapped_column(String(255))
+    status: Mapped[str] = mapped_column(String(32))
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    details_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    incident: Mapped[SafetyIncident] = relationship(back_populates="notifications")
+
+
+class AgentEvaluationRecord(Base):
+    __tablename__ = "agent_evaluations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    dataset_name: Mapped[str] = mapped_column(String(120), default="Aegis-Sight-Benchmark-v1")
+    question: Mapped[str] = mapped_column(Text)
+    expected_document: Mapped[str] = mapped_column(String(255))
+    expected_page: Mapped[int] = mapped_column(Integer, default=1)
+    retrieved_document: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    retrieved_page: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    precision_at_k: Mapped[float] = mapped_column(Float, default=0.0)
+    recall_at_k: Mapped[float] = mapped_column(Float, default=0.0)
+    reciprocal_rank: Mapped[float] = mapped_column(Float, default=0.0)
+    grounded_score: Mapped[float] = mapped_column(Float, default=0.0)
+    visual_accuracy: Mapped[float | None] = mapped_column(Float, nullable=True)
+    evaluation_run_id: Mapped[str] = mapped_column(String(64), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

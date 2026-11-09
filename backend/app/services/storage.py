@@ -102,3 +102,17 @@ def seed_rules(db: Session) -> None:
 
     db.commit()
 
+
+
+def seed_demo_user(db: Session) -> None:
+    from app.models import User
+    from app.security import hash_password
+
+    if db.query(User).first() is None:
+        demo_user = User(
+            email="safety.officer@aegis.com",
+            full_name="Chief Safety Officer",
+            password_hash=hash_password("SafetyPass123"),
+        )
+        db.add(demo_user)
+        db.commit()
