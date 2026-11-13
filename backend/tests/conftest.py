@@ -65,3 +65,21 @@ def client(
         yield test_client
 
     app.dependency_overrides.clear()
+
+@pytest.fixture()
+def authenticated_client(client: TestClient, db_session: Session) -> TestClient:
+    from app.models import User
+    from app.security import create_access_token, hash_password
+
+    admin = User(
+        email="admin@test.local",
+        full_name="Test Administrator",
+        password_hash=hash_password("TestAdmin123!"),
+    )
+    db_session.add(admin)
+    db_session.commit()
+    db_session.refresh(admin)
+
+    token = create_access_token(admin.id, admin.email)
+    client.headers.update({"Authorization": f"Bearer {token}"})
+    return client

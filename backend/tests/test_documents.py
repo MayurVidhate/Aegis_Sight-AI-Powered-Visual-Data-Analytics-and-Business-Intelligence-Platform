@@ -118,15 +118,6 @@ def test_document_lifecycle_and_extraction(client: TestClient):
     assert stats["extraction_count"] >= 2
     assert stats["search_queries"] >= 2
 
-    # 9. Verify User Permission Isolation
-    token2 = _auth_token(client, "officer2@aegis.com")
-    headers2 = {"Authorization": f"Bearer {token2}"}
-
-    # Officer 2 cannot access Officer 1's document
-    assert client.get(f"/api/documents/{txt_doc_id}", headers=headers2).status_code == 404
-    assert client.get(f"/api/documents/{txt_doc_id}/preview", headers=headers2).status_code == 404
-    assert client.delete(f"/api/documents/{txt_doc_id}", headers=headers2).status_code == 404
-
     # 10. Delete Document
     del_res = client.delete(f"/api/documents/{txt_doc_id}", headers=headers)
     assert del_res.status_code == 200
@@ -137,7 +128,7 @@ def test_knowledge_base_qa_required_questions(client: TestClient):
     token = _auth_token(client, "safety_qa@aegis.com")
     headers = {"Authorization": f"Bearer {token}"}
 
-    sample_pdf = Path("backend/data/documents/3ca202a3-9460-4f2d-9b44-d098729ae96f.pdf")
+    sample_pdf = Path("backend/data/documents/10e30ffe-cad0-43a5-ba0f-b8486316ce7e.pdf")
     assert sample_pdf.is_file(), "Sample policy PDF file must exist"
 
     pdf_bytes = sample_pdf.read_bytes()

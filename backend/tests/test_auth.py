@@ -29,8 +29,8 @@ def test_register_and_login(client: TestClient):
             "full_name": "Duplicate",
         },
     )
-    assert dup_res.status_code == 400
-    assert "already exists" in dup_res.json()["detail"]
+    assert dup_res.status_code == 403
+    assert "Registration is disabled" in dup_res.json()["detail"]
 
     # Login with valid credentials
     login_res = client.post(

@@ -98,7 +98,8 @@ def test_context_reasoning_violation_and_compliance():
     assert r2["incident_candidate"] is None
 
 
-def test_incident_logger_and_deduplication():
+def test_incident_logger_and_deduplication(db_session, monkeypatch):
+    monkeypatch.setattr("app.services.agent.nodes.SessionLocal", lambda: db_session)
     state: AgentState = {
         "conversation_id": "test-conv-1",
         "identified_zone": "Zone A",
@@ -170,8 +171,8 @@ def test_full_langgraph_invocation():
     assert "response_generator" in step_names
 
 
-def test_agent_chat_api(client: TestClient):
-    response = client.post(
+def test_agent_chat_api(authenticated_client: TestClient):
+    response = authenticated_client.post(
         "/api/agent/chat",
         data={"query": "What are the helmet requirements in Zone A?"},
     )
@@ -184,7 +185,7 @@ def test_agent_chat_api(client: TestClient):
     assert len(body["workflow_trace"]) >= 4
 
 
-def test_incident_approval_api(client: TestClient, db_session: Session):
+def test_incident_approval_api(authenticated_client: TestClient, db_session: Session):
     # Seed an awaiting_approval incident
     inc = SafetyIncident(
         id="INC-APPROVE-TEST",
@@ -199,7 +200,7 @@ def test_incident_approval_api(client: TestClient, db_session: Session):
     db_session.commit()
 
     # Approve incident via API
-    res = client.post(
+    res = authenticated_client.post(
         f"/api/agent/incidents/{inc.id}/approve",
         json={"action": "approve", "notes": "Approved by EHS Manager"},
     )
@@ -222,9 +223,9 @@ def test_evaluation_engine():
     assert loaded["evaluation_run_id"] == summary["evaluation_run_id"]
 
 
-def test_agent_image_upload_e2e(client: TestClient):
+def test_agent_image_upload_e2e(authenticated_client: TestClient):
     img_bytes = _dummy_image_bytes()
-    response = client.post(
+    response = authenticated_client.post(
         "/api/agent/chat",
         data={
             "query": "Is this worker in Zone A wearing the required safety helmet?",
@@ -248,21 +249,21 @@ def test_agent_image_upload_e2e(client: TestClient):
     assert step_map.get("context_reasoning") == "completed"
 
 
-def test_conversations_and_workflows_api(client: TestClient):
+def test_conversations_and_workflows_api(authenticated_client: TestClient):
     # 1. Test workflows endpoint
-    wf_res = client.get("/api/agent/workflows")
+    wf_res = authenticated_client.get("/api/agent/workflows")
     assert wf_res.status_code == 200
     wf_body = wf_res.json()
     assert wf_body["status"] == "online"
     assert len(wf_body["active_nodes"]) == 7
 
     # 2. Test conversations endpoint
-    convs_res = client.get("/api/agent/conversations")
+    convs_res = authenticated_client.get("/api/agent/conversations")
     assert convs_res.status_code == 200
     assert isinstance(convs_res.json(), list)
 
     # 3. Test evaluation results endpoint
-    eval_res = client.get("/api/agent/evaluation-results")
+    eval_res = authenticated_client.get("/api/agent/evaluation-results")
     assert eval_res.status_code == 200
     eval_body = eval_res.json()
     assert eval_body["mean_recall_at_k"] > 0.0

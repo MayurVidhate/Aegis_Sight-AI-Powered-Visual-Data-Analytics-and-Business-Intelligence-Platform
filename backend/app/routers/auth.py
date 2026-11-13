@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -51,12 +52,17 @@ def _user_out(user: User) -> UserOut:
 @router.post("/register", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterIn, db: Session = Depends(get_db)):
     email_clean = payload.email.lower().strip()
-    existing = db.query(User).filter(User.email == email_clean).first()
-    if existing:
+
+    # Serialize first-admin setup requests on SQLite.
+    if db.bind is not None and db.bind.dialect.name == "sqlite":
+        db.execute(text("BEGIN IMMEDIATE"))
+
+    if db.query(User).first() is not None:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="An account with this email address already exists.",
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator setup is already complete. Registration is disabled.",
         )
+
     hashed = hash_password(payload.password)
     user = User(
         email=email_clean,

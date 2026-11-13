@@ -1,39 +1,35 @@
 from __future__ import annotations
 
-import sqlite3
 from pathlib import Path
+
+from pypdf import PdfReader
 
 from app.services.knowledge import chunk_pages, perform_semantic_search, strip_boundary_fragment
 
 
 def _sample_policy_chunks() -> list[dict]:
-    db_path = Path("backend/data/app.db")
-    if db_path.exists():
-        conn = sqlite3.connect(str(db_path))
-        c = conn.cursor()
-        c.execute(
-            """
-            SELECT d.id, d.original_filename, c.page_number, c.text
-            FROM document_chunks c
-            JOIN safety_documents d ON c.document_id = d.id
-            WHERE d.status = 'processed'
-            ORDER BY c.chunk_index ASC
-            """
-        )
-        rows = c.fetchall()
-        conn.close()
-        if rows:
-            return [
-                {
-                    "document_id": r[0],
-                    "document_name": r[1],
-                    "page_number": r[2],
-                    "text": r[3],
-                }
-                for r in rows
-            ]
-    return []
+    pdf_path = Path(
+        "backend/data/documents/10e30ffe-cad0-43a5-ba0f-b8486316ce7e.pdf"
+    )
+    if not pdf_path.is_file():
+        raise FileNotFoundError(f"Sample policy PDF not found: {pdf_path}")
 
+    reader = PdfReader(str(pdf_path))
+    pages = [
+        (page_number, page.extract_text() or "")
+        for page_number, page in enumerate(reader.pages, start=1)
+    ]
+
+    chunks = chunk_pages(pages)
+    return [
+        {
+            "document_id": "sample-policy-test",
+            "document_name": "Aegis_Sight_Sample_Workplace_Safety_Policy.pdf",
+            "page_number": page_number,
+            "text": text,
+        }
+        for chunk_index, page_number, text in chunks
+    ]
 
 def test_strip_boundary_fragment():
     dirty = "must not be used. The worker must report it to the supervisor. 3. Zone-Specific Requirements"
