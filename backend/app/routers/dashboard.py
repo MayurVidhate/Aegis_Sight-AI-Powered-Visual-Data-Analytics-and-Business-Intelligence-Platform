@@ -6,10 +6,19 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
 from app.deps import detector_from_app
-from app.models import Detection, DetectionJob, SafetyRule, Violation
+from app.models import (
+    Detection,
+    DetectionJob,
+    ExtractedSafetyItem,
+    SafetyDocument,
+    SafetyIncident,
+    SafetyRule,
+    SearchQueryLog,
+    Violation,
+)
 from app.routers.jobs import to_summary, to_violation
 from app.routers.settings import build_model_status
-from app.schemas import DashboardStats
+from app.schemas import DashboardStats, DocumentAnalytics, IncidentAnalytics
 from app.services.detector import Detector
 from app.services.storage import get_or_create_settings
 
@@ -45,8 +54,6 @@ def dashboard(db: Session = Depends(get_db), detector: Detector = Depends(detect
         jobs_by_day.append({"date": day, "jobs": by_day_map.get(day, 0)})
 
     status_keys = ["potential_violation", "needs_review", "confirmed_violation", "cleared"]
-
-
 
     category_rows = (
         db.query(Violation.rule_key, func.count(Violation.id))
@@ -85,6 +92,138 @@ def dashboard(db: Session = Depends(get_db), detector: Detector = Depends(detect
         .all()
     )
 
+    # Document intelligence real analytics
+    total_docs = db.query(func.count(SafetyDocument.id)).scalar() or 0
+    processed_docs = (
+        db.query(func.count(SafetyDocument.id)).filter(SafetyDocument.status == "processed").scalar() or 0
+    )
+    processing_docs = (
+        db.query(func.count(SafetyDocument.id))
+        .filter(SafetyDocument.status.in_(["uploaded", "processing"]))
+        .scalar()
+        or 0
+    )
+    failed_docs = (
+        db.query(func.count(SafetyDocument.id)).filter(SafetyDocument.status == "failed").scalar() or 0
+    )
+    extracted_rules = (
+        db.query(func.count(ExtractedSafetyItem.id))
+        .filter(ExtractedSafetyItem.category.in_(["safety_rules", "compliance_requirements", "ppe_requirements"]))
+        .scalar()
+        or 0
+    )
+    extracted_hazards = (
+        db.query(func.count(ExtractedSafetyItem.id))
+        .filter(ExtractedSafetyItem.category.in_(["workplace_hazards", "safety_violations", "inspection_findings"]))
+        .scalar()
+        or 0
+    )
+    search_queries = db.query(func.count(SearchQueryLog.id)).scalar() or 0
+
+    document_intelligence = DocumentAnalytics(
+        total_documents=int(total_docs),
+        processed_documents=int(processed_docs),
+        processing_documents=int(processing_docs),
+        uploaded_documents=int(total_docs - processed_docs - failed_docs),
+        failed_documents=int(failed_docs),
+        extracted_safety_rules=int(extracted_rules),
+        extracted_hazards=int(extracted_hazards),
+        search_queries=int(search_queries),
+    )
+
+    # Incident management analytics
+    total_incidents = int(
+        db.query(func.count(SafetyIncident.id)).scalar() or 0
+    )
+
+    awaiting_approval_incidents = int(
+        db.query(func.count(SafetyIncident.id))
+        .filter(SafetyIncident.status == "awaiting_approval")
+        .scalar() or 0
+    )
+
+    logged_incidents = int(
+        db.query(func.count(SafetyIncident.id))
+        .filter(SafetyIncident.status == "logged")
+        .scalar() or 0
+    )
+
+    incident_status_rows = (
+        db.query(SafetyIncident.status, func.count(SafetyIncident.id))
+        .group_by(SafetyIncident.status)
+        .all()
+    )
+    incidents_by_status = [
+        {"status": str(status or "unknown"), "count": int(total)}
+        for status, total in incident_status_rows
+    ]
+
+    incident_severity_rows = (
+        db.query(SafetyIncident.severity, func.count(SafetyIncident.id))
+        .group_by(SafetyIncident.severity)
+        .all()
+    )
+    incidents_by_severity = [
+        {"severity": str(severity or "unknown"), "count": int(total)}
+        for severity, total in incident_severity_rows
+    ]
+
+    incident_category_rows = (
+        db.query(SafetyIncident.category, func.count(SafetyIncident.id))
+        .group_by(SafetyIncident.category)
+        .all()
+    )
+    incidents_by_category = [
+        {"category": str(category or "unknown"), "count": int(total)}
+        for category, total in incident_category_rows
+    ]
+
+    incident_day_rows = (
+        db.query(
+            func.date(SafetyIncident.created_at),
+            func.count(SafetyIncident.id),
+        )
+        .filter(SafetyIncident.created_at >= start)
+        .group_by(func.date(SafetyIncident.created_at))
+        .all()
+    )
+    incident_day_map = {
+        str(day): int(total) for day, total in incident_day_rows
+    }
+    incidents_by_day = []
+    for offset in range(6, -1, -1):
+        day = (
+            datetime.now(timezone.utc) - timedelta(days=offset)
+        ).date().isoformat()
+        incidents_by_day.append({
+            "date": day,
+            "incidents": incident_day_map.get(day, 0),
+        })
+
+    notification_rows = (
+        db.query(
+            SafetyIncident.notification_status,
+            func.count(SafetyIncident.id),
+        )
+        .group_by(SafetyIncident.notification_status)
+        .all()
+    )
+    notification_outcomes = [
+        {"status": str(status or "unknown"), "count": int(total)}
+        for status, total in notification_rows
+    ]
+
+    incident_intelligence = IncidentAnalytics(
+        total_incidents=total_incidents,
+        awaiting_approval_incidents=awaiting_approval_incidents,
+        logged_incidents=logged_incidents,
+        incidents_by_status=incidents_by_status,
+        incidents_by_severity=incidents_by_severity,
+        incidents_by_category=incidents_by_category,
+        incidents_by_day=incidents_by_day,
+        notification_outcomes=notification_outcomes,
+    )
+
     return DashboardStats(
         total_jobs=count_jobs(),
         completed_jobs=count_jobs("completed"),
@@ -102,4 +241,6 @@ def dashboard(db: Session = Depends(get_db), detector: Detector = Depends(detect
         violations_by_day=violations_by_day,
         recent_jobs=[to_summary(job) for job in recent_jobs],
         recent_violations=[to_violation(row) for row in recent_violations],
+        document_intelligence=document_intelligence,
+        incident_intelligence=incident_intelligence,
     )

@@ -39,9 +39,9 @@ export function ViolationsPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs uppercase tracking-[0.25em] text-teal-300">Review</p>
-          <h1 className="mt-1 text-3xl font-semibold text-white">Safety findings</h1>
-          <p className="mt-2 max-w-2xl text-sm text-slate-400">
+          <p className="text-xs uppercase tracking-[0.25em] text-teal-700">Review</p>
+          <h1 className="mt-1 text-3xl font-semibold text-slate-900">Safety findings</h1>
+          <p className="mt-2 max-w-2xl text-sm text-slate-600">
             Potential = model saw a person without required PPE. Needs review = the model cannot decide
             (missing class or no person). Confirmed and cleared are set only by a reviewer.
           </p>
@@ -49,7 +49,7 @@ export function ViolationsPage() {
         <select
           value={status}
           onChange={(e) => setStatus(e.target.value)}
-          className="rounded-xl border border-white/10 bg-navy-800 px-3 py-2 text-sm"
+          className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
         >
           <option value="">All</option>
           <option value="potential_violation">Potential</option>
@@ -68,23 +68,23 @@ export function ViolationsPage() {
       ) : (
         <div className="grid gap-4">
           {items.map((item) => (
-            <article key={item.id} className="grid gap-4 rounded-2xl border border-white/10 bg-navy-800/70 p-4 lg:grid-cols-[180px_1fr]">
+            <article key={item.id} className="grid gap-4 rounded-2xl border border-slate-200 bg-white/70 p-4 lg:grid-cols-[180px_1fr]">
               {item.evidence_url ? (
                 <img src={mediaSrc(item.evidence_url)} alt="" className="h-36 w-full rounded-xl object-cover bg-black/30" />
               ) : (
-                <div className="flex h-36 items-center justify-center rounded-xl bg-white/5 text-xs text-slate-500">
+                <div className="flex h-36 items-center justify-center rounded-xl bg-slate-50 text-xs text-slate-500">
                   No still
                 </div>
               )}
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-medium text-white">{item.rule_name}</h2>
+                  <h2 className="font-medium text-slate-900">{item.rule_name}</h2>
                   <StatusBadge value={item.status} />
                 </div>
-                <p className="mt-2 text-sm text-slate-300">{item.reason}</p>
-                <p className="mt-2 text-xs text-slate-400">
-                  {item.original_filename} · frame {item.frame_index} · {new Date(item.created_at).toLocaleString()} ·{" "}
-                  <Link className="text-cyan-300" to={`/history/${item.job_id}`}>
+                <p className="mt-2 text-sm text-slate-600">{item.reason}</p>
+                <p className="mt-2 text-xs text-slate-600">
+                  {item.original_filename} | frame {item.frame_index} | {new Date(item.created_at).toLocaleString()} |{" "}
+                  <Link className="text-cyan-700" to={`/history/${item.job_id}`}>
                     Open job
                   </Link>
                 </p>
@@ -92,28 +92,28 @@ export function ViolationsPage() {
                   value={notes[item.id] ?? item.notes ?? ""}
                   onChange={(e) => setNotes((prev) => ({ ...prev, [item.id]: e.target.value }))}
                   placeholder="Reviewer notes"
-                  className="mt-3 w-full rounded-xl border border-white/10 bg-navy-900 px-3 py-2 text-sm"
+                  className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
                   rows={2}
                 />
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => review(item.id, "confirmed_violation")}
-                    className="rounded-lg bg-red-500/80 px-3 py-1.5 text-xs font-semibold"
+                    className="rounded-lg bg-red-100 text-red-700 hover:bg-red-200 px-3 py-1.5 text-xs font-semibold"
                   >
                     Confirm violation
                   </button>
                   <button
                     type="button"
                     onClick={() => review(item.id, "cleared")}
-                    className="rounded-lg bg-teal-500/80 px-3 py-1.5 text-xs font-semibold text-navy-950"
+                    className="rounded-lg bg-teal-100 text-teal-800 hover:bg-teal-200 px-3 py-1.5 text-xs font-semibold text-teal-900"
                   >
                     Clear
                   </button>
                   <button
                     type="button"
                     onClick={() => review(item.id, "needs_review")}
-                    className="rounded-lg bg-white/10 px-3 py-1.5 text-xs"
+                    className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs"
                   >
                     Keep in review
                   </button>

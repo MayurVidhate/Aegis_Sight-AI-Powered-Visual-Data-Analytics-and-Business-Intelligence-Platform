@@ -3,7 +3,7 @@ from fastapi.responses import Response
 from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
-from app.models import DetectionJob, Violation
+from app.models import DetectionJob, SafetyIncident, Violation
 from app.services.reports import build_csv, build_pdf
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
@@ -33,7 +33,12 @@ def report_csv(status: str | None = Query(default=None), db: Session = Depends(g
 
 @router.get("/pdf")
 def report_pdf(status: str | None = Query(default=None), db: Session = Depends(get_db)):
-    payload = build_pdf(_rows(db, status))
+    incidents = (
+        db.query(SafetyIncident)
+        .order_by(SafetyIncident.created_at.desc())
+        .all()
+    )
+    payload = build_pdf(_rows(db, status), incidents)
     return Response(
         content=payload,
         media_type="application/pdf",

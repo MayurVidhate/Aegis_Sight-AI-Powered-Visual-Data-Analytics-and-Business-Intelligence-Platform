@@ -11,7 +11,7 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from sqlalchemy.orm import Session
 
-from app.models import DetectionJob, Violation
+from app.models import DetectionJob, SafetyIncident, Violation
 
 import matplotlib
 matplotlib.use("Agg")
@@ -63,7 +63,10 @@ def build_csv(rows: list[Violation]) -> bytes:
 
 
 
-def build_pdf(rows: list[Violation]) -> bytes:
+def build_pdf(
+    rows: list[Violation],
+    incidents: list[SafetyIncident] | None = None,
+) -> bytes:
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
         buffer,
@@ -84,6 +87,12 @@ def build_pdf(rows: list[Violation]) -> bytes:
     status_counts = Counter(row.status for row in rows)
     category_counts = Counter(row.rule_key or "unknown" for row in rows)
 
+    incidents = incidents or []
+    incident_status_counts = Counter(inc.status for inc in incidents)
+    notification_counts = Counter(
+        inc.notification_status for inc in incidents
+    )
+
     story.append(Paragraph("Inspection Summary", styles["Heading2"]))
     story.append(Paragraph(f"Total violation records: {len(rows)}", styles["Normal"]))
     story.append(
@@ -95,7 +104,44 @@ def build_pdf(rows: list[Violation]) -> bytes:
         )
     )
     story.append(Spacer(1, 12))
-
+    story.append(Paragraph("Incident Management Summary", styles["Heading2"]))
+    story.append(
+        Paragraph(f"Total safety incidents: {len(incidents)}", styles["Normal"])
+    )
+    story.append(
+        Paragraph(
+            "Incident statuses: "
+            + (
+                ", ".join(
+                    f"{key} = {value}"
+                    for key, value in sorted(incident_status_counts.items())
+                )
+                or "No incidents"
+            ),
+            styles["Normal"],
+        )
+    )
+    story.append(
+        Paragraph(
+            "Supervisor notification outcomes: "
+            + (
+                ", ".join(
+                    f"{key} = {value}"
+                    for key, value in sorted(notification_counts.items())
+                )
+                or "No notifications"
+            ),
+            styles["Normal"],
+        )
+    )
+    story.append(
+        Paragraph(
+            "Incident summary includes all stored incidents; "
+            "the optional status filter applies only to violation records.",
+            styles["Italic"],
+        )
+    )
+    story.append(Spacer(1, 12))
     if not rows:
         story.append(
             Paragraph(

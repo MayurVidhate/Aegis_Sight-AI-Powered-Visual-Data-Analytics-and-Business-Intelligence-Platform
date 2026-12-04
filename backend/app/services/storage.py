@@ -101,4 +101,3 @@ def seed_rules(db: Session) -> None:
         )
 
     db.commit()
-

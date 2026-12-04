@@ -51,12 +51,12 @@ export function AnalyzePage() {
   return (
     <div className="space-y-6">
       <header>
-        <p className="text-xs uppercase tracking-[0.25em] text-teal-300">Workspace</p>
-        <h1 className="mt-1 text-3xl font-semibold text-white">Visual analysis</h1>
+        <p className="text-xs uppercase tracking-[0.25em] text-teal-700">Workspace</p>
+        <h1 className="mt-1 text-3xl font-semibold text-slate-900">Visual analysis</h1>
       </header>
       {error ? <ErrorBanner message={error} /> : null}
       {settings && !settings.model.ready ? (
-        <div className="rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           {settings.model.message}
         </div>
       ) : null}
@@ -70,15 +70,15 @@ export function AnalyzePage() {
             event.preventDefault();
             setFile(event.dataTransfer.files?.[0] ?? null);
           }}
-          className="flex min-h-[280px] flex-col items-center justify-center rounded-2xl border border-dashed border-cyan-400/30 bg-navy-800/70 p-8 text-center shadow-panel"
+          className="flex min-h-[280px] flex-col items-center justify-center rounded-2xl border border-dashed border-cyan-300 bg-white p-8 text-center shadow-sm"
         >
-          <Upload className="h-8 w-8 text-cyan-300" />
-          <p className="mt-4 text-lg font-medium text-white">Drop or choose an image or video</p>
-          <p className="mt-2 max-w-md text-sm text-slate-400">
+          <Upload className="h-8 w-8 text-cyan-700" />
+          <p className="mt-4 text-lg font-medium text-slate-900">Drop or choose an image or video</p>
+          <p className="mt-2 max-w-md text-sm text-slate-600">
             PNG, JPG, WEBP, MP4, MOV, AVI, MKV, WEBM. Max {settings?.max_upload_mb ?? 80} MB.
             Video is sampled using the FPS and frame cap in Settings.
           </p>
-          {file ? <p className="mt-4 text-sm text-teal-200">{file.name}</p> : null}
+          {file ? <p className="mt-4 text-sm text-teal-700">{file.name}</p> : null}
           <input
             ref={inputRef}
             type="file"
@@ -87,9 +87,9 @@ export function AnalyzePage() {
             onChange={(event) => setFile(event.target.files?.[0] ?? null)}
           />
         </button>
-        <div className="rounded-2xl border border-white/10 bg-navy-800/70 p-5 shadow-panel">
-          <h2 className="text-sm font-semibold text-white">Run</h2>
-          <p className="mt-2 text-sm text-slate-400">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 className="text-sm font-semibold text-slate-900">Run</h2>
+          <p className="mt-2 text-sm text-slate-600">
             The backend loads the configured YOLO model, stores every box, then evaluates safety rules.
             Missing PPE is a potential violation. Missing classes or no person is sent to human review.
           </p>
@@ -99,13 +99,13 @@ export function AnalyzePage() {
             onClick={onSubmit}
             className="mt-6 w-full rounded-xl bg-cyan-400 px-4 py-2.5 text-sm font-semibold text-navy-950 disabled:opacity-50"
           >
-            {busy ? "Uploading…" : "Start detection"}
+            {busy ? "Uploading..." : "Start detection"}
           </button>
           {job ? (
-            <p className="mt-4 text-sm text-slate-300">
-              Job {job.id.slice(0, 8)}… · <span className="capitalize">{job.status}</span>
-              {job.status === "processing" || job.status === "pending" ? " · analyzing frames" : null}
-              {job.error_message ? ` · ${job.error_message}` : null}
+            <p className="mt-4 text-sm text-slate-600">
+              Job {job.id.slice(0, 8)}... | <span className="capitalize">{job.status}</span>
+              {job.status === "processing" || job.status === "pending" ? " | analyzing frames" : null}
+              {job.error_message ? ` | ${job.error_message}` : null}
             </p>
           ) : null}
         </div>

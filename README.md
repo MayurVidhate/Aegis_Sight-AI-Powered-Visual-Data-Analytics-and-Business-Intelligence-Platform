@@ -1,85 +1,244 @@
-# Aegis Sight — Visual Processing and Safety Detection
+# Aegis Sight
+### AI-Powered Visual Data Analytics and Business Intelligence Platform
 
-Web application for industrial PPE review: upload images or videos, run YOLO detection, evaluate configurable safety rules, confirm or clear findings, and export CSV/PDF reports.
+Aegis Sight is an AI-powered workplace safety intelligence platform that combines computer vision, Personal Protective Equipment (PPE) detection, violation monitoring, document intelligence, and AI-assisted knowledge retrieval.
 
-The UI talks to a real FastAPI backend. Dashboard numbers are queried from SQLite. The app **does not invent detections**. If no PPE-trained model is configured, jobs fail with a clear message (or findings are marked **needs review** when the loaded classes cannot support a rule).
+The platform helps workplace safety administrators analyze visual data, monitor PPE compliance, manage safety records, and retrieve information from workplace safety documents through a unified dashboard.
 
-## Status meanings
+## Key Features
 
-| Status | Meaning |
+### 1. Visual Processing and PPE Detection
+- Image and video-based PPE detection using YOLOv8.
+- Detection of workplace safety equipment and potential PPE violations.
+- Annotated detection results for visual inspection.
+- Safety violation review and status management.
+- Detection history and safety reporting.
+
+### 2. Safety Management Dashboard
+- Centralized workplace safety dashboard.
+- Safety statistics and visual analytics.
+- Violation monitoring and review workflows.
+- Inspection and detection history.
+- PDF and CSV report generation.
+
+### 3. Authentication and Administration
+- User registration and login.
+- JWT-based authentication.
+- Password hashing using bcrypt.
+- Password reset functionality.
+- User profile and application settings.
+
+### 4. Document Intelligence
+- Upload and manage workplace safety documents.
+- Support for PDF, DOCX, TXT, and CSV documents.
+- Document text extraction and processing.
+- Document classification and knowledge management.
+- Duplicate document detection using SHA-256 hashing.
+
+### 5. AI-Powered Knowledge Retrieval
+- Semantic document search.
+- Vector storage using ChromaDB.
+- Embedding generation using Sentence Transformers.
+- Hybrid information retrieval.
+- AI-assisted question answering using LangGraph and Google Gemini.
+- Answer-quality evaluation and benchmarking.
+
+## Technology Stack
+
+| Component | Technologies |
 |---|---|
-| `potential_violation` | A person was detected and required PPE was not associated with that person. Automated, not final. |
-| `needs_review` | The model cannot decide: missing PPE class, no person in frame, or reviewer parked the item. |
-| `confirmed_violation` | A human confirmed the finding. |
-| `cleared` | A human dismissed the finding. |
+| Frontend | React, TypeScript, Vite |
+| Styling | Tailwind CSS |
+| Charts | Recharts |
+| Backend | Python, FastAPI |
+| Database | SQLite, SQLAlchemy |
+| Authentication | JWT, bcrypt |
+| Computer Vision | YOLOv8, OpenCV |
+| Machine Learning | NumPy, Sentence Transformers, Scikit-learn |
+| AI Workflow | LangGraph, Google GenAI |
+| Vector Database | ChromaDB |
+| Reporting | ReportLab |
+| Testing | Pytest, HTTPX |
 
-## Requirements (Windows)
+## System Requirements
 
-- Python **3.11** or **3.12** (64-bit)
-- Node.js **20+**
-- A **PPE-trained** Ultralytics YOLO `.pt` file (optional until you run real detection)
+- Python 3.11 or 3.12
+- Node.js 20 or later
+- npm
+- Git
+- Windows, Linux, or macOS
 
-A default COCO model (`yolov8n.pt`, `yolo11n.pt`, etc.) usually detects `person` but **not** helmets or vests.
+A compatible PPE-trained YOLO model is required for PPE detection.
 
-## Backend
+## Project Structure
+
+```text
+Aegis-Sight/
+├── backend/
+│   ├── app/
+│   │   ├── routers/
+│   │   ├── services/
+│   │   │   └── agent/
+│   │   ├── config.py
+│   │   ├── database.py
+│   │   ├── main.py
+│   │   ├── models.py
+│   │   ├── schemas.py
+│   │   └── security.py
+│   ├── models/
+│   ├── scripts/
+│   ├── tests/
+│   └── requirements.txt
+├── frontend/
+│   ├── src/
+│   │   ├── components/
+│   │   ├── context/
+│   │   ├── layout/
+│   │   └── pages/
+│   ├── package.json
+│   └── vite.config.ts
+├── .gitignore
+├── LICENSE
+├── README.md
+└── Start_Aegis_Sight.bat
+```
+
+## Installation and Setup
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/MayurVidhate/visual-processing-safety-detection.git
+cd visual-processing-safety-detection
+```
+
+### 2. Backend setup
+
+```bash
+cd backend
+python -m venv .venv
+```
+
+Activate the virtual environment on Windows:
 
 ```powershell
-cd "D:\Visual processing and safety detection\backend"
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
+.venv\Scripts\Activate.ps1
+```
+
+Install dependencies:
+
+```bash
 pip install -r requirements.txt
+```
+
+Start the backend:
+
+```bash
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-If PowerShell blocks scripts:
+Backend API:
 
-```powershell
-Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```text
+http://127.0.0.1:8000
 ```
 
-API docs: http://127.0.0.1:8000/docs
+### 3. Frontend setup
 
-## Frontend
+Open another terminal:
 
-In a second terminal:
-
-```powershell
-cd "D:\Visual processing and safety detection\frontend"
+```bash
+cd frontend
 npm install
 npm run dev
 ```
 
-Open http://127.0.0.1:5173  
-Vite proxies `/api` and `/media` to the backend, so you do not need `VITE_API_URL` in development.
+The frontend development server normally runs at:
 
-## PPE model setup
-
-1. Obtain a YOLO weight whose `model.names` include the PPE you care about (examples: `helmet`, `hardhat`, `vest`, `person`).
-2. Copy it to `backend\models\ppe.pt`, **or** set the full path on the Settings page.
-3. Open **Settings**. The page lists the actual class names loaded from the file.
-4. Edit each rule’s **class aliases** so they match those names (comparison is case-insensitive; hyphens match underscores).
-5. Disable rules the model cannot support. Enabled rules with no matching class produce `needs_review` items instead of fake boxes.
-
-Training your own model: label site photos with person + PPE classes, then `yolo detect train` with Ultralytics and point Settings at the resulting `best.pt`.
-
-## Tests
-
-```powershell
-cd "D:\Visual processing and safety detection\backend"
-.\.venv\Scripts\Activate.ps1
-pytest -q
+```text
+http://localhost:5173
 ```
 
-Tests use a fake detector so they do not require GPU or a `.pt` file. They cover rule evaluation, upload rejection, review transitions, dashboard counts, and CSV/PDF generation.
+The Vite development server proxies `/api` and `/media` requests to the local backend.
 
-## Project layout
+### 4. Quick launch
 
+On Windows, the project also includes:
+
+```text
+Start_Aegis_Sight.bat
 ```
-backend/app/           FastAPI app, SQLite models, detection pipeline, reports
-backend/models/        Put ppe.pt here (not committed)
-backend/tests/         pytest
-frontend/src/          React dashboard (Analyze, History, Violations, Reports, Settings)
+
+Use this launcher to start the application.
+
+## Configuration
+
+Backend settings use the `SAFETY_` environment-variable prefix.
+
+| Variable | Default |
+|---|---|
+| `SAFETY_APP_NAME` | Visual Processing and Safety Detection |
+| `SAFETY_DATABASE_URL` | Local SQLite database |
+| `SAFETY_SECRET_KEY` | Development-only default |
+| `SAFETY_JWT_ALGORITHM` | HS256 |
+| `SAFETY_JWT_EXPIRE_MINUTES` | 10080 |
+| `SAFETY_MAX_UPLOAD_MB` | 80 |
+| `SAFETY_MAX_DOCUMENT_MB` | 25 |
+| `SAFETY_DEFAULT_MODEL_PATH` | `backend/models/ppe.pt` |
+| `SAFETY_EMBEDDING_MODEL` | `sentence-transformers/all-MiniLM-L6-v2` |
+| `SAFETY_LLM_API_KEY` | Empty by default |
+| `SAFETY_LLM_MODEL` | `gemini-1.5-flash` |
+| `SAFETY_CORS_ORIGINS` | Local frontend origins |
+
+The LLM service can also read `GEMINI_API_KEY`.
+
+For production deployments, configure a strong secret key, review authentication-related development settings, and supply credentials through environment variables rather than committing secrets to Git.
+
+Frontend API configuration can optionally use:
+
+```text
+VITE_API_URL
 ```
 
-Uploads and annotated stills are stored under `backend/data/` (gitignored).
+## Running Tests
+
+Backend tests are maintained in:
+
+```text
+backend/tests/
+```
+
+Run them from the backend directory:
+
+```bash
+pytest
+```
+
+## Benchmarking
+
+The backend includes scripts for evaluating AI answer quality and hybrid retrieval:
+
+```bash
+python scripts/run_answer_quality_benchmark.py
+python scripts/run_hybrid_benchmark.py
+```
+
+## Local Data and Model Files
+
+The application uses local directories for uploaded documents, detection results, vector storage, and model caches.
+
+Model weights, datasets, generated results, local databases, and other runtime data are not included in the source repository.
+
+Provide the required PPE model locally at the configured model path before running detection.
+
+## License
+
+This project is distributed under the MIT License. See the [LICENSE](LICENSE) file for details.
+
+Third-party libraries, pretrained models, and datasets may have their own separate licenses and terms.
+
+## Author
+
+**Mayur Vidhate**
+
+GitHub: [MayurVidhate](https://github.com/MayurVidhate)

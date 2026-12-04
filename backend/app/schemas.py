@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 
 class ModelStatus(BaseModel):
@@ -120,6 +120,28 @@ class JobDetail(JobSummary):
     evidence: list[EvidenceOut]
 
 
+class DocumentAnalytics(BaseModel):
+    total_documents: int = 0
+    processed_documents: int = 0
+    processing_documents: int = 0
+    uploaded_documents: int = 0
+    failed_documents: int = 0
+    extracted_safety_rules: int = 0
+    extracted_hazards: int = 0
+    search_queries: int = 0
+
+
+class IncidentAnalytics(BaseModel):
+    total_incidents: int = 0
+    awaiting_approval_incidents: int = 0
+    logged_incidents: int = 0
+    incidents_by_status: list[dict[str, int | str]] = Field(default_factory=list)
+    incidents_by_severity: list[dict[str, int | str]] = Field(default_factory=list)
+    incidents_by_category: list[dict[str, int | str]] = Field(default_factory=list)
+    incidents_by_day: list[dict[str, int | str]] = Field(default_factory=list)
+    notification_outcomes: list[dict[str, int | str]] = Field(default_factory=list)
+
+
 class DashboardStats(BaseModel):
     total_jobs: int
     completed_jobs: int
@@ -137,8 +159,273 @@ class DashboardStats(BaseModel):
     recent_violations: list[ViolationOut]
     violations_by_category: list[dict[str, int | str]]
     violations_by_day: list[dict[str, int | str]]
+    document_intelligence: DocumentAnalytics = Field(default_factory=DocumentAnalytics)
+    incident_intelligence: IncidentAnalytics = Field(default_factory=IncidentAnalytics)
+
+
+class RegisterIn(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    full_name: str = Field(default="", max_length=120)
+
+    @field_validator("password")
+    @classmethod
+    def password_strength(cls, value: str) -> str:
+        if len(value.strip()) < 8:
+            raise ValueError("Password must be at least 8 characters long.")
+        if not any(ch.isalpha() for ch in value) or not any(ch.isdigit() for ch in value):
+            raise ValueError("Password must include at least one letter and one number.")
+        return value
+
+
+class LoginIn(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class UserOut(BaseModel):
+    id: int
+    email: EmailStr
+    full_name: str
+    created_at: datetime
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserOut | None = None
+
+
+class UserUpdateIn(BaseModel):
+    full_name: str | None = Field(default=None, max_length=120)
+    current_password: str | None = None
+    new_password: str | None = Field(default=None, min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def new_password_strength(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if len(value.strip()) < 8:
+            raise ValueError("New password must be at least 8 characters long.")
+        if not any(ch.isalpha() for ch in value) or not any(ch.isdigit() for ch in value):
+            raise ValueError("New password must include at least one letter and one number.")
+        return value
+
+
+class ForgotPasswordIn(BaseModel):
+    email: EmailStr
+
+
+class ForgotPasswordOut(BaseModel):
+    message: str
+    reset_url: str | None = None
+
+
+class ResetPasswordIn(BaseModel):
+    token: str
+    new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def new_password_strength(cls, value: str) -> str:
+        if len(value.strip()) < 8:
+            raise ValueError("Password must be at least 8 characters long.")
+        if not any(ch.isalpha() for ch in value) or not any(ch.isdigit() for ch in value):
+            raise ValueError("Password must include at least one letter and one number.")
+        return value
+
+
+class DocumentOut(BaseModel):
+    id: str
+    original_filename: str
+    file_ext: str
+    content_type: str
+    size_bytes: int
+    status: str
+    error_message: str | None
+    page_count: int
+    char_count: int
+    needs_ocr: bool
+    created_at: datetime
+    processed_at: datetime | None
+    duplicate: bool = False
+
+
+class DocumentPageOut(BaseModel):
+    page_number: int
+    text: str
+
+
+class DocumentPreviewOut(BaseModel):
+    document: DocumentOut
+    pages: list[DocumentPageOut]
+
+
+class ExtractedItemOut(BaseModel):
+    id: int
+    document_id: str
+    document_name: str
+    category: str
+    content: str
+    source_passage: str
+    page_number: int
+    created_at: datetime
+    status: str
+
+
+class KnowledgeSearchIn(BaseModel):
+    query: str = Field(min_length=2, max_length=2000)
+    limit: int = Field(default=8, ge=1, le=25)
+
+
+class KnowledgeHitOut(BaseModel):
+    document_id: str
+    document_name: str
+    page_number: int
+    passage: str
+    score: float
+
+
+class KnowledgeSearchOut(BaseModel):
+    query: str
+    answer: str
+    results: list[KnowledgeHitOut]
+
+
+class KnowledgeStatisticsOut(BaseModel):
+    total_documents: int
+    processed_documents: int
+    processing_documents: int
+    failed_documents: int
+    chunk_count: int
+    extraction_count: int
+    search_queries: int
 
 
 class ReportQuery(BaseModel):
     status: str | None = None
     media_type: str | None = None
+
+
+# ==========================================
+# MILESTONE 3: AGENT & MULTIMODAL SCHEMAS
+# ==========================================
+
+
+class CitationOut(BaseModel):
+    document_id: str
+    document_name: str
+    page_number: int
+    passage: str
+    relevance_score: float
+
+
+class VisualDetectionItemOut(BaseModel):
+    class_name: str
+    confidence: float
+    box: list[float]  # [x1, y1, x2, y2]
+    status: str = "detected"
+
+
+class VisualInspectionSummaryOut(BaseModel):
+    worker_count: int = 0
+    detected_ppe: list[str] = []
+    missing_ppe: list[str] = []
+    uncertain_items: list[str] = []
+    annotated_evidence_url: str | None = None
+    raw_detections: list[VisualDetectionItemOut] = []
+
+
+class WorkflowStepStatus(BaseModel):
+    name: str
+    label: str
+    status: str  # "idle" | "running" | "completed" | "failed" | "awaiting_approval" | "logged_dev" | "skipped" | "not_configured"
+    message: str = ""
+    duration_ms: float = 0.0
+
+
+class IncidentSummaryOut(BaseModel):
+    id: str
+    title: str
+    description: str
+    category: str
+    severity: str
+    status: str
+    assigned_supervisor: str
+    visual_evidence_url: str | None = None
+    policy_reference: str | None = None
+    source_document: str | None = None
+    page_number: int | None = None
+    notification_status: str
+    created_at: datetime
+    reviewed_at: datetime | None = None
+    reviewed_by: str | None = None
+
+
+class AgentChatResponseOut(BaseModel):
+    conversation_id: str
+    message_id: str
+    query: str
+    answer: str
+    visual_findings: VisualInspectionSummaryOut | None = None
+    citations: list[CitationOut] = []
+    incident: IncidentSummaryOut | None = None
+    workflow_trace: list[WorkflowStepStatus] = []
+    recommended_actions: list[str] = []
+    created_at: datetime
+
+
+class AgentConversationOut(BaseModel):
+    id: str
+    title: str
+    message_count: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class AgentMessageOut(BaseModel):
+    id: str
+    conversation_id: str
+    sender: str
+    text: str
+    image_url: str | None = None
+    evidence_url: str | None = None
+    citations: list[CitationOut] = []
+    visual_findings: VisualInspectionSummaryOut | None = None
+    workflow_trace: list[WorkflowStepStatus] = []
+    incident: IncidentSummaryOut | None = None
+    created_at: datetime
+
+
+class IncidentApprovalIn(BaseModel):
+    action: str = "approve"  # "approve" | "reject" | "escalate"
+    notes: str | None = None
+    assigned_supervisor: str | None = None
+
+
+class EvaluationQueryDetail(BaseModel):
+    question: str
+    expected_document: str
+    expected_page: int
+    retrieved_document: str | None = None
+    retrieved_page: int | None = None
+    precision_at_k: float = 0.0
+    recall_at_k: float = 0.0
+    reciprocal_rank: float = 0.0
+    grounded_score: float = 0.0
+    hit_rate_at_k: float = 0.0
+
+
+class EvaluationSummaryOut(BaseModel):
+    evaluation_run_id: str
+    dataset_name: str
+    total_queries: int
+    mean_precision_at_k: float
+    mean_recall_at_k: float
+    mean_reciprocal_rank: float
+    mean_grounding_score: float
+    mean_hit_rate_at_k: float = 0.0
+    mean_visual_accuracy: float | None = None
+    created_at: datetime
+    queries: list[EvaluationQueryDetail] = []
