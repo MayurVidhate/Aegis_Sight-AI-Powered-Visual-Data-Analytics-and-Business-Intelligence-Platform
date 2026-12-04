@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy.orm import Session
 
-from app.models import DetectionJob, Violation
+from app.models import DetectionJob, SafetyIncident, Violation
 from app.services.rules import Box
 from tests.fakes import FakeDetector
 
@@ -126,3 +126,142 @@ def test_invalid_review_status(authenticated_client: TestClient, db_session: Ses
     db_session.commit()
     response = authenticated_client.patch(f"/api/violations/{row.id}", json={"status": "invented"})
     assert response.status_code == 400
+
+def test_final_violation_status_cannot_be_changed(
+    authenticated_client: TestClient,
+    db_session: Session,
+):
+    job = DetectionJob(
+        id="job-terminal-review",
+        media_type="image",
+        original_filename="review.png",
+        stored_path="review.png",
+        status="completed",
+    )
+    db_session.add(job)
+
+    confirmed_row = Violation(
+        job_id="job-terminal-review",
+        rule_name="Helmet required",
+        rule_key="helmet",
+        status="potential_violation",
+        reason="Helmet missing",
+    )
+    cleared_row = Violation(
+        job_id="job-terminal-review",
+        rule_name="Vest required",
+        rule_key="vest",
+        status="potential_violation",
+        reason="Vest detected after review",
+    )
+    db_session.add_all([confirmed_row, cleared_row])
+    db_session.commit()
+
+    confirmed = authenticated_client.patch(
+        f"/api/violations/{confirmed_row.id}",
+        json={"status": "confirmed_violation"},
+    )
+    assert confirmed.status_code == 200
+
+    change_confirmed = authenticated_client.patch(
+        f"/api/violations/{confirmed_row.id}",
+        json={"status": "cleared"},
+    )
+    assert change_confirmed.status_code == 400
+
+    cleared = authenticated_client.patch(
+        f"/api/violations/{cleared_row.id}",
+        json={"status": "cleared"},
+    )
+    assert cleared.status_code == 200
+
+    change_cleared = authenticated_client.patch(
+        f"/api/violations/{cleared_row.id}",
+        json={"status": "confirmed_violation"},
+    )
+    assert change_cleared.status_code == 400
+
+def test_dashboard_includes_incident_analytics(
+    authenticated_client: TestClient,
+    db_session: Session,
+):
+    incidents = [
+        SafetyIncident(
+            id="incident-test-1",
+            title="Helmet violation",
+            description="Worker observed without a helmet.",
+            category="PPE Non-Compliance",
+            severity="high",
+            status="awaiting_approval",
+            assigned_supervisor="supervisor@test.local",
+            notification_status="pending",
+        ),
+        SafetyIncident(
+            id="incident-test-2",
+            title="Unsafe working area",
+            description="Unsafe working area identified.",
+            category="Workplace Hazard",
+            severity="medium",
+            status="logged",
+            assigned_supervisor="supervisor@test.local",
+            notification_status="sent",
+        ),
+        SafetyIncident(
+            id="incident-test-3",
+            title="Missing safety goggles",
+            description="Worker observed without safety goggles.",
+            category="PPE Non-Compliance",
+            severity="high",
+            status="escalated",
+            assigned_supervisor="supervisor@test.local",
+            notification_status="failed",
+        ),
+    ]
+
+    db_session.add_all(incidents)
+    db_session.commit()
+
+    response = authenticated_client.get("/api/dashboard")
+
+    assert response.status_code == 200
+
+    analytics = response.json()["incident_intelligence"]
+
+    assert analytics["total_incidents"] == 3
+    assert analytics["awaiting_approval_incidents"] == 1
+    assert analytics["logged_incidents"] == 1
+
+    status_counts = {
+        item["status"]: item["count"]
+        for item in analytics["incidents_by_status"]
+    }
+    assert status_counts == {
+        "awaiting_approval": 1,
+        "logged": 1,
+        "escalated": 1,
+    }
+
+    severity_counts = {
+        item["severity"]: item["count"]
+        for item in analytics["incidents_by_severity"]
+    }
+    assert severity_counts == {"high": 2, "medium": 1}
+
+    notification_counts = {
+        item["status"]: item["count"]
+        for item in analytics["notification_outcomes"]
+    }
+    assert notification_counts == {
+        "pending": 1,
+        "sent": 1,
+        "failed": 1,
+    }
+
+    assert sum(
+        item["count"] for item in analytics["incidents_by_category"]
+    ) == 3
+
+    assert len(analytics["incidents_by_day"]) == 7
+    assert sum(
+        item["incidents"] for item in analytics["incidents_by_day"]
+    ) == 3

@@ -23,7 +23,7 @@ export function JobDetailPage() {
   }, [jobId]);
 
   if (error) return <ErrorBanner message={error} />;
-  if (!job) return <LoadingBlock label="Loading job evidence…" />;
+  if (!job) return <LoadingBlock label="Loading job evidence..." />;
 
   const evidence = job.evidence.find((item) => item.frame_index === frame) ?? job.evidence[0];
   const frameDetections = job.detections.filter((item) => item.frame_index === (evidence?.frame_index ?? 0));
@@ -31,14 +31,14 @@ export function JobDetailPage() {
 
   return (
     <div className="space-y-6">
-      <Link to="/history" className="text-sm text-cyan-300">
-        ← History
+      <Link to="/history" className="text-sm text-cyan-700">
+        ?� History
       </Link>
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-semibold text-white">{job.original_filename}</h1>
-          <p className="mt-2 text-sm text-slate-400">
-            {new Date(job.created_at).toLocaleString()} · {job.media_type} · {job.frame_count} sampled frames
+          <h1 className="text-3xl font-semibold text-slate-900">{job.original_filename}</h1>
+          <p className="mt-2 text-sm text-slate-600">
+            {new Date(job.created_at).toLocaleString()} | {job.media_type} | {job.frame_count} sampled frames
           </p>
         </div>
         <StatusBadge value={job.status} />
@@ -46,8 +46,8 @@ export function JobDetailPage() {
       {job.error_message ? <ErrorBanner message={job.error_message} /> : null}
 
       <section className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
-        <div className="rounded-2xl border border-white/10 bg-navy-800/70 p-4 shadow-panel">
-          <h2 className="text-sm font-semibold text-white">Annotated evidence</h2>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <h2 className="text-sm font-semibold text-slate-900">Annotated evidence</h2>
           {evidence ? (
             <img
               src={mediaSrc(evidence.url)}
@@ -67,7 +67,7 @@ export function JobDetailPage() {
                   type="button"
                   onClick={() => setFrame(item.frame_index)}
                   className={`rounded-lg px-3 py-1 text-xs ${
-                    frame === item.frame_index ? "bg-cyan-400 text-navy-950" : "bg-white/10 text-slate-200"
+                    frame === item.frame_index ? "bg-cyan-400 text-navy-950" : "bg-slate-100 text-slate-700"
                   }`}
                 >
                   Frame {item.frame_index}
@@ -77,22 +77,22 @@ export function JobDetailPage() {
           ) : null}
         </div>
         <div className="space-y-4">
-          <div className="rounded-2xl border border-white/10 bg-navy-800/70 p-4">
-            <h2 className="text-sm font-semibold text-white">Model classes used</h2>
+          <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            <h2 className="text-sm font-semibold text-slate-900">Model classes used</h2>
             {job.model_classes.length === 0 ? (
-              <p className="mt-2 text-sm text-slate-400">No class list stored (job failed before load or model missing).</p>
+              <p className="mt-2 text-sm text-slate-600">No class list stored (job failed before load or model missing).</p>
             ) : (
-              <p className="mt-2 text-xs leading-6 text-slate-300">{job.model_classes.join(", ")}</p>
+              <p className="mt-2 text-xs leading-6 text-slate-600">{job.model_classes.join(", ")}</p>
             )}
           </div>
-          <div className="rounded-2xl border border-white/10 bg-navy-800/70 p-4">
-            <h2 className="text-sm font-semibold text-white">Detections on this frame</h2>
+          <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            <h2 className="text-sm font-semibold text-slate-900">Detections on this frame</h2>
             {frameDetections.length === 0 ? (
-              <p className="mt-2 text-sm text-slate-400">No boxes stored for this frame.</p>
+              <p className="mt-2 text-sm text-slate-600">No boxes stored for this frame.</p>
             ) : (
               <ul className="mt-3 space-y-2 text-sm">
                 {frameDetections.map((item) => (
-                  <li key={item.id} className="flex justify-between text-slate-200">
+                  <li key={item.id} className="flex justify-between text-slate-700">
                     <span>{item.class_name}</span>
                     <span>{item.confidence.toFixed(2)}</span>
                   </li>
@@ -100,19 +100,19 @@ export function JobDetailPage() {
               </ul>
             )}
           </div>
-          <div className="rounded-2xl border border-white/10 bg-navy-800/70 p-4">
-            <h2 className="text-sm font-semibold text-white">Findings</h2>
+          <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            <h2 className="text-sm font-semibold text-slate-900">Findings</h2>
             {frameViolations.length === 0 ? (
-              <p className="mt-2 text-sm text-slate-400">No rule findings on this frame.</p>
+              <p className="mt-2 text-sm text-slate-600">No rule findings on this frame.</p>
             ) : (
               <ul className="mt-3 space-y-3">
                 {frameViolations.map((item) => (
-                  <li key={item.id} className="rounded-xl bg-white/5 p-3">
+                  <li key={item.id} className="rounded-xl bg-slate-50 p-3">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-sm text-white">{item.rule_name}</p>
+                      <p className="text-sm text-slate-900">{item.rule_name}</p>
                       <StatusBadge value={item.status} />
                     </div>
-                    <p className="mt-1 text-xs text-slate-400">{item.reason}</p>
+                    <p className="mt-1 text-xs text-slate-600">{item.reason}</p>
                   </li>
                 ))}
               </ul>

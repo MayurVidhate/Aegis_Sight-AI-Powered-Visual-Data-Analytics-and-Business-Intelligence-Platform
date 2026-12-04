@@ -8,9 +8,9 @@ from app.services.knowledge import chunk_pages, perform_semantic_search, strip_b
 
 
 def _sample_policy_chunks() -> list[dict]:
-    pdf_path = Path(
-        "backend/data/documents/10e30ffe-cad0-43a5-ba0f-b8486316ce7e.pdf"
-    )
+    pdf_path = Path("data/documents/10e30ffe-cad0-43a5-ba0f-b8486316ce7e.pdf")
+    if not pdf_path.is_file():
+        pdf_path = Path("backend/data/documents/10e30ffe-cad0-43a5-ba0f-b8486316ce7e.pdf")
     if not pdf_path.is_file():
         raise FileNotFoundError(f"Sample policy PDF not found: {pdf_path}")
 

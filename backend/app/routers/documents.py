@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session
@@ -30,6 +32,13 @@ from app.schemas import (
 from app.services.documents import extract_pages, save_uploaded_document
 from app.services.extractor import extract_safety_items
 from app.services.knowledge import chunk_pages, perform_semantic_search
+from app.services.vector_store import (
+    delete_document_vectors,
+    reconcile_document_vectors,
+    sync_document_vectors,
+)
+
+logger = logging.getLogger("aegis_sight.documents")
 
 router = APIRouter(prefix="/api", tags=["documents", "knowledge"])
 
@@ -52,7 +61,7 @@ def _doc_to_out(doc: SafetyDocument, is_duplicate: bool = False) -> DocumentOut:
     )
 
 
-def process_document_pipeline(document_id: str) -> None:
+def process_document_pipeline(document_id: str, chroma_client: Any = None) -> None:
     """Synchronous or background worker that processes an uploaded document."""
     db = SessionLocal()
     try:
@@ -99,6 +108,7 @@ def process_document_pipeline(document_id: str) -> None:
 
         # 3. Text chunking for semantic retrieval
         chunks = chunk_pages(pages_text)
+        chunk_dicts_for_vectors: list[dict[str, Any]] = []
         for chunk_idx, page_num, chunk_text in chunks:
             db.add(
                 DocumentChunk(
@@ -108,13 +118,41 @@ def process_document_pipeline(document_id: str) -> None:
                     text=chunk_text,
                 )
             )
+            chunk_dicts_for_vectors.append(
+                {
+                    "document_id": doc.id,
+                    "document_name": doc.original_filename,
+                    "page_number": page_num,
+                    "chunk_index": chunk_idx,
+                    "text": chunk_text,
+                }
+            )
+
+        # 4. Synchronize vector embeddings with ChromaDB
+        if chunk_dicts_for_vectors:
+            sync_document_vectors(doc.id, chunk_dicts_for_vectors, client=chroma_client)
 
         doc.status = "processed"
         doc.processed_at = datetime.now(timezone.utc)
         doc.error_message = None
         db.commit()
     except Exception as exc:  # noqa: BLE001
+        logger.error("Document pipeline processing failed for %s: %s", document_id, exc)
         db.rollback()
+        # Clean up any partial vectors for this document
+        try:
+            delete_document_vectors(document_id, client=chroma_client)
+        except Exception as cleanup_exc:
+            logger.warning("Failed to clean up vectors after processing error: %s", cleanup_exc)
+
+        # Clear any leftover SQLite chunks/pages/extractions for the failed document
+        try:
+            db.query(DocumentPage).filter(DocumentPage.document_id == document_id).delete()
+            db.query(DocumentChunk).filter(DocumentChunk.document_id == document_id).delete()
+            db.query(ExtractedSafetyItem).filter(ExtractedSafetyItem.document_id == document_id).delete()
+        except Exception as cleanup_db_exc:
+            logger.warning("Failed to clean up DB chunks after processing error: %s", cleanup_db_exc)
+
         doc = db.get(SafetyDocument, document_id)
         if doc:
             doc.status = "failed"
@@ -260,14 +298,68 @@ def delete_document(
     if not doc or doc.owner_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
 
-    # Remove stored file
-    path = Path(doc.stored_path)
-    if path.exists():
-        path.unlink(missing_ok=True)
-
-    db.delete(doc)
+    # 1. Staged deletion state: SQLite retains document record and marks pending deletion
+    doc.status = "pending_deletion"
+    doc.error_message = None
     db.commit()
+    db.refresh(doc)
+
+    # 2. Vector store cleanup: Remove associated ChromaDB vectors with verification
+    try:
+        delete_document_vectors(doc.id)
+    except Exception as exc:
+        logger.error("Could not delete Chroma vectors for document %s: %s", doc.id, exc)
+        try:
+            doc.status = "deletion_failed"
+            doc.error_message = f"Vector cleanup failed: {exc}"
+            db.commit()
+        except Exception:
+            db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to delete document vectors from vector store: {exc}",
+        )
+
+    # 3. Physical file deletion: Remove stored file safely (handle missing files gracefully)
+    if doc.stored_path:
+        path = Path(doc.stored_path)
+        if path.exists():
+            path.unlink(missing_ok=True)
+
+    # 4. Database deletion: Remove SQLite document record
+    try:
+        db.delete(doc)
+        db.commit()
+    except Exception as exc:
+        logger.error("Failed to delete SQLite record for document %s: %s", doc.id, exc)
+        db.rollback()
+        try:
+            doc_retry = db.get(SafetyDocument, document_id)
+            if doc_retry:
+                doc_retry.status = "deletion_failed"
+                doc_retry.error_message = f"Database record deletion failed: {exc}"
+                db.commit()
+        except Exception:
+            db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to delete document record from database: {exc}",
+        )
+
     return {"status": "deleted", "id": document_id}
+
+
+@router.post("/documents/{document_id}/reconcile")
+def reconcile_document_endpoint(
+    document_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    doc = db.get(SafetyDocument, document_id)
+    if doc and doc.owner_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
+
+    return reconcile_document_vectors(document_id, db=db, auto_cleanup=True)
 
 
 @router.post("/documents/{document_id}/reprocess", response_model=DocumentOut)
@@ -308,6 +400,7 @@ def search_knowledge_base(
             "document_id": chunk.document_id,
             "document_name": doc_name,
             "page_number": chunk.page_number,
+            "chunk_index": chunk.chunk_index,
             "text": chunk.text,
         }
         for chunk, doc_name in rows
@@ -374,8 +467,8 @@ def get_knowledge_statistics(
     docs_q = db.query(SafetyDocument).filter(SafetyDocument.owner_id == current_user.id)
     total_docs = docs_q.count()
     processed_docs = docs_q.filter(SafetyDocument.status == "processed").count()
-    processing_docs = docs_q.filter(SafetyDocument.status.in_(["uploaded", "processing"])).count()
-    failed_docs = docs_q.filter(SafetyDocument.status == "failed").count()
+    processing_docs = docs_q.filter(SafetyDocument.status.in_(["uploaded", "processing", "pending_deletion"])).count()
+    failed_docs = docs_q.filter(SafetyDocument.status.in_(["failed", "deletion_failed"])).count()
 
     chunks_count = (
         db.query(DocumentChunk)

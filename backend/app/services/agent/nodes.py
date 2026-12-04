@@ -31,7 +31,8 @@ from app.models import (
 from app.services.agent.state import AgentState, AgentWorkflowStep
 from app.services.annotate import annotate_frame
 from app.services.detector import Detector, YOLODetector
-from app.services.knowledge import clean_text, compute_chunk_relevance
+from app.services.knowledge import clean_text, compute_chunk_relevance, hybrid_search
+from app.services.llm import FALLBACK_INSUFFICIENT_EVIDENCE, generate_grounded_answer
 from app.services.rules import Box, ViolationDraft, associated_ppe, evaluate_frame, parse_aliases
 
 logger = logging.getLogger("aegis_sight.agent")
@@ -282,14 +283,17 @@ def document_retriever_node(state: AgentState) -> dict[str, Any]:
     t0 = time.time()
     db = SessionLocal()
     try:
-        # Load indexed chunks from processed documents
-        chunk_rows = (
+        # Load indexed chunks from processed documents with user ownership isolation
+        q = (
             db.query(DocumentChunk, SafetyDocument)
             .join(SafetyDocument, DocumentChunk.document_id == SafetyDocument.id)
             .filter(SafetyDocument.status == "processed")
-            .order_by(DocumentChunk.chunk_index.asc())
-            .all()
         )
+        user_id = state.get("user_id")
+        if user_id is not None:
+            q = q.filter(SafetyDocument.owner_id == user_id)
+
+        chunk_rows = q.order_by(DocumentChunk.chunk_index.asc()).all()
 
         if not chunk_rows:
             _append_trace(
@@ -312,6 +316,7 @@ def document_retriever_node(state: AgentState) -> dict[str, Any]:
                 "document_id": doc.id,
                 "document_name": doc.original_filename,
                 "page_number": c.page_number,
+                "chunk_index": c.chunk_index,
                 "text": c.text,
             }
             for c, doc in chunk_rows
@@ -326,28 +331,32 @@ def document_retriever_node(state: AgentState) -> dict[str, Any]:
             if missing:
                 query_parts.append(f"mandatory {' '.join(missing)} requirements")
 
-        full_query = " ".join(query_parts)
-        scores = compute_chunk_relevance(full_query, chunks)
+        full_query = " ".join(query_parts).strip()
+        hits = hybrid_search(full_query, chunks, limit=5)
 
         # Select top hits with relevance threshold
-        ranked_indices = np.argsort(scores)[::-1]
         top_citations: list[dict[str, Any]] = []
         retrieved_chunks: list[dict[str, Any]] = []
 
-        for idx in ranked_indices[:5]:
-            score = float(scores[idx])
-            if score < 0.08:
+        for h in hits:
+            if h.score < 0.08:
                 continue
-            item = chunks[idx]
             citation = {
-                "document_id": item["document_id"],
-                "document_name": item["document_name"],
-                "page_number": item["page_number"],
-                "passage": clean_text(item["text"]),
-                "relevance_score": round(score, 3),
+                "document_id": h.document_id,
+                "document_name": h.document_name,
+                "page_number": h.page_number,
+                "passage": clean_text(h.passage),
+                "relevance_score": round(float(h.score), 3),
             }
             top_citations.append(citation)
-            retrieved_chunks.append(item)
+            retrieved_chunks.append({
+                "document_id": h.document_id,
+                "document_name": h.document_name,
+                "page_number": h.page_number,
+                "chunk_index": h.chunk_index,
+                "text": h.passage,
+                "relevance_score": round(float(h.score), 3),
+            })
 
         hit_count = len(top_citations)
         top_name = top_citations[0]["document_name"] if hit_count else "None"
@@ -748,13 +757,24 @@ def response_generator_node(state: AgentState) -> dict[str, Any]:
     t0 = time.time()
     query = state.get("query", "").strip()
     findings = state.get("visual_findings") or {}
-    citations = state.get("citations") or []
+    citations = list(state.get("citations") or [])
     candidate = state.get("incident_candidate")
     incident_record = state.get("incident_record")
     uncertainties = state.get("uncertainties") or []
     recommended_actions = state.get("recommended_actions") or []
     compliance_status = state.get("compliance_status", "informational")
     zone = state.get("identified_zone")
+
+    passages_for_llm = [
+        {
+            "document_id": c.get("document_id", ""),
+            "document_name": c.get("document_name", ""),
+            "page_number": c.get("page_number", 1),
+            "passage": c.get("passage", ""),
+            "similarity_score": c.get("relevance_score", 0.0),
+        }
+        for c in citations
+    ]
 
     # Generate Grounded Workplace Safety Officer Response
     paragraphs: list[str] = []
@@ -776,40 +796,50 @@ def response_generator_node(state: AgentState) -> dict[str, Any]:
                 f"**Visual Assessment:** The worker(s) in this image appear to be wearing standard PPE: {', '.join(detected_ppe)}. "
                 f"No obvious PPE non-compliance was flagged for this view."
             )
+
+        # Grounded Policy Standard for visual inspection
+        if citations:
+            grounded_policy = generate_grounded_answer(query, passages_for_llm)
+            if grounded_policy and grounded_policy != FALLBACK_INSUFFICIENT_EVIDENCE:
+                paragraphs.append(f"**Safety Policy Assessment:** {grounded_policy}")
+            else:
+                top_c = citations[0]
+                paragraphs.append(
+                    f"**Policy Standard ({top_c['document_name']}, Page {top_c['page_number']}):**\n"
+                    f"> \"{top_c['passage']}\""
+                )
     elif state.get("requires_incident_history"):
         paragraphs.append(
             f"**Historical Incident Analysis:** {state.get('reasoning_summary', 'Reviewing recent workplace safety alerts.')}"
         )
-    elif citations:
-        paragraphs.append(
-            f"**Safety Policy Assessment:** Based on safety documentation, here are the established workplace standards for your inquiry."
-        )
+        if citations:
+            grounded_policy = generate_grounded_answer(query, passages_for_llm)
+            if grounded_policy and grounded_policy != FALLBACK_INSUFFICIENT_EVIDENCE:
+                paragraphs.append(f"**Safety Policy Assessment:** {grounded_policy}")
     else:
-        paragraphs.append(
-            "**Policy Retrieval:** No matching workplace safety policies were found in the uploaded Knowledge Base for this query. "
-            "Please ensure relevant safety manuals or policies are uploaded."
-        )
+        # Document QA / Policy Inquiry
+        if not citations:
+            paragraphs.append(FALLBACK_INSUFFICIENT_EVIDENCE)
+        else:
+            grounded_answer = generate_grounded_answer(query, passages_for_llm)
+            if grounded_answer == FALLBACK_INSUFFICIENT_EVIDENCE:
+                paragraphs.append(FALLBACK_INSUFFICIENT_EVIDENCE)
+                citations = []
+            else:
+                paragraphs.append(grounded_answer)
 
-    # 2. Retrieved Policy Evidence
-    if citations:
-        top_c = citations[0]
-        paragraphs.append(
-            f"**Policy Standard ({top_c['document_name']}, Page {top_c['page_number']}):**\n"
-            f"> \"{top_c['passage']}\""
-        )
-
-    # 3. Grounded Conclusion & Compliance Status
+    # 2. Grounded Conclusion & Compliance Status
     if compliance_status == "potential_violation" and candidate:
         paragraphs.append(
             f"**Compliance Finding:** This constitutes a **Potential PPE Violation** under facility safety standards. "
             f"{candidate.get('description')}"
         )
-    elif compliance_status == "compliant":
+    elif compliance_status == "compliant" and worker_count > 0:
         paragraphs.append(
             "**Compliance Finding:** The visual evidence aligns with facility baseline safety requirements."
         )
 
-    # 4. Incident Management Status
+    # 3. Incident Management Status
     if incident_record:
         inc_id = incident_record["id"]
         inc_status = incident_record["status"]
@@ -824,14 +854,14 @@ def response_generator_node(state: AgentState) -> dict[str, Any]:
                 f"Supervisor notification status: `{incident_record.get('notification_status', 'pending')}`."
             )
 
-    # 5. Model Uncertainties and Boundaries
-    if uncertainties:
+    # 4. Model Uncertainties and Boundaries (only when not pure insufficient-evidence)
+    if uncertainties and paragraphs != [FALLBACK_INSUFFICIENT_EVIDENCE]:
         unc_bullets = "\n".join([f"- {u}" for u in uncertainties])
         paragraphs.append(f"**Uncertainty & Detection Boundaries:**\n{unc_bullets}")
 
-    # 6. Corrective Actions
-    if recommended_actions:
-        action_bullets = "\n".join([f"1. {a}" if i == 0 else f"{i+1}. {a}" for i, a in enumerate(recommended_actions)])
+    # 5. Corrective Actions (only when not pure insufficient-evidence)
+    if recommended_actions and paragraphs != [FALLBACK_INSUFFICIENT_EVIDENCE]:
+        action_bullets = "\n".join([f"{i+1}. {a}" for i, a in enumerate(recommended_actions)])
         paragraphs.append(f"**Recommended Corrective Actions:**\n{action_bullets}")
 
     final_answer = "\n\n".join(paragraphs)
@@ -885,5 +915,6 @@ def response_generator_node(state: AgentState) -> dict[str, Any]:
 
     return {
         "final_answer": final_answer,
+        "citations": citations,
         "workflow_trace": state["workflow_trace"],
     }

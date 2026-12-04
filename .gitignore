@@ -52,3 +52,14 @@ backend/models/*.pth
 backend/models/*.onnx
 
 backend/yolov8n.pt
+
+# Generated training and experiment outputs
+backend/runs/
+
+# Local backup and pre-change files
+backend/**/*.backup
+backend/**/*.step7_backup
+backend/**/*.citation_backup
+backend/**/*.hit-rate-backup
+backend/**/*.milestone4-retrieval-backup
+backend/**/*.milestone4-retrieval-prechange.py

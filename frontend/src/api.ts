@@ -40,16 +40,26 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers: mergedHeaders,
   });
 
+
   if (!response.ok) {
-    let detail = response.statusText;
+    const responseText = await response.text();
+    let detail = responseText || response.statusText;
+
     try {
-      const body = await response.json();
-      detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+      const body = JSON.parse(responseText);
+      if (body.detail !== undefined) {
+        detail =
+          typeof body.detail === "string"
+            ? body.detail
+            : JSON.stringify(body.detail);
+      }
     } catch {
-      detail = await response.text();
+      // Keep the original response text if it is not valid JSON.
     }
+
     throw new Error(detail || "Request failed");
   }
+
   return response.json() as Promise<T>;
 }
 
@@ -193,9 +203,36 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }),
-  reportUrl: (kind: "csv" | "pdf", status?: string) => {
-    const suffix = status ? `?status=${encodeURIComponent(status)}` : "";
-    return `${API}/api/reports/${kind}${suffix}`;
+    reportUrl: (kind: "csv" | "pdf", status?: string) => {
+      const suffix = status ? `?status=${encodeURIComponent(status)}` : "";
+      return `${API}/api/reports/${kind}${suffix}`;
+    },
+
+  downloadReport: async (kind: "csv" | "pdf", status?: string) => {
+    const response = await fetch(api.reportUrl(kind, status), {
+      headers: getAuthHeader(),
+    });
+
+    if (!response.ok) {
+      const responseText = await response.text();
+      let detail = responseText || response.statusText;
+
+      try {
+        const body = JSON.parse(responseText);
+        if (body.detail !== undefined) {
+          detail =
+            typeof body.detail === "string"
+              ? body.detail
+              : JSON.stringify(body.detail);
+        }
+      } catch {
+        // Keep the original response text.
+      }
+
+      throw new Error(detail || "Report download failed");
+    }
+
+    return response.blob();
   },
   agent: {
     chat: (formData: FormData) =>

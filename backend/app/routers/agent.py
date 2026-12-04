@@ -78,7 +78,7 @@ async def agent_chat(
     zone: str | None = Form(None),
     auto_approve_incident: bool = Form(False),
     file: UploadFile | None = File(None),
-    user: User | None = Depends(get_optional_user),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     query_clean = query.strip()
@@ -86,7 +86,7 @@ async def agent_chat(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Question cannot be empty.")
 
     # Determine or create conversation
-    active_user_id = user.id if user else 1  # Fallback to demo user if anonymous in dev
+    active_user_id = user.id
     if not conversation_id:
         conversation_id = str(uuid.uuid4())
         conv = AgentConversation(
@@ -110,6 +110,8 @@ async def agent_chat(
             )
             db.add(conv)
             db.commit()
+        elif conv.user_id != active_user_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found.")
 
     # Handle image upload if attached
     image_bytes: bytes | None = None
@@ -237,13 +239,12 @@ async def agent_chat(
 
 @router.get("/conversations", response_model=list[AgentConversationOut])
 def list_conversations(
-    user: User | None = Depends(get_optional_user),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    user_id = user.id if user else 1
     convs = (
         db.query(AgentConversation)
-        .filter(AgentConversation.user_id == user_id)
+        .filter(AgentConversation.user_id == user.id)
         .order_by(AgentConversation.updated_at.desc())
         .limit(20)
         .all()
@@ -266,11 +267,11 @@ def list_conversations(
 @router.get("/conversations/{conversation_id}", response_model=list[AgentMessageOut])
 def get_conversation_history(
     conversation_id: str,
-    user: User | None = Depends(get_optional_user),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     conv = db.get(AgentConversation, conversation_id)
-    if not conv:
+    if not conv or conv.user_id != user.id:
         raise HTTPException(status_code=404, detail="Conversation not found.")
 
     msgs = (
@@ -349,7 +350,7 @@ def list_incidents(
 def approve_incident(
     incident_id: str,
     payload: IncidentApprovalIn,
-    user: User | None = Depends(get_optional_user),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     inc = db.get(SafetyIncident, incident_id)
@@ -455,7 +456,10 @@ def approve_incident(
 
 
 @router.get("/workflows")
-def get_active_workflows(db: Session = Depends(get_db)):
+def get_active_workflows(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Returns status summary of recent agent workflow executions."""
     recent_incidents = (
         db.query(SafetyIncident)
@@ -497,7 +501,7 @@ def get_active_workflows(db: Session = Depends(get_db)):
 
 
 @router.post("/evaluate", response_model=EvaluationSummaryOut)
-def trigger_evaluation(user: User | None = Depends(get_optional_user)):
+def trigger_evaluation(user: User = Depends(get_current_user)):
     """Executes empirical Multimodal RAG evaluation against the Knowledge Base."""
     try:
         summary = run_multimodal_rag_evaluation(k=3)
@@ -507,7 +511,7 @@ def trigger_evaluation(user: User | None = Depends(get_optional_user)):
 
 
 @router.get("/evaluation-results", response_model=EvaluationSummaryOut)
-def get_evaluation_results():
+def get_evaluation_results(user: User = Depends(get_current_user)):
     """Retrieves the latest empirical evaluation metrics."""
     summary = get_latest_evaluation_summary()
     if not summary:

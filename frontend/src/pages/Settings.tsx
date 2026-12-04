@@ -103,67 +103,67 @@ export function SettingsPage() {
   return (
     <div className="space-y-6">
       <header>
-        <p className="text-xs uppercase tracking-[0.25em] text-teal-300">Configuration</p>
-        <h1 className="mt-1 text-3xl font-semibold text-white">System Settings</h1>
-        <p className="mt-1 text-sm text-slate-400">
+        <p className="text-xs uppercase tracking-[0.25em] text-teal-700">Configuration</p>
+        <h1 className="mt-1 text-3xl font-semibold text-slate-900">System Settings</h1>
+        <p className="mt-1 text-sm text-slate-600">
           Configure YOLO detection thresholds, class mappings, and reviewer account credentials.
         </p>
       </header>
 
       {/* Account Profile & Security Section */}
       {isAuthenticated && user && (
-        <section className="rounded-2xl border border-purple-500/20 bg-navy-800/80 p-5 shadow-panel">
+        <section className="rounded-2xl border border-purple-500/20 bg-white p-5 shadow-sm">
           <div className="flex items-center gap-2">
-            <UserIcon className="h-4 w-4 text-purple-400" />
-            <h2 className="text-sm font-semibold text-white">Officer Account Profile & Security</h2>
+            <UserIcon className="h-4 w-4 text-purple-700" />
+            <h2 className="text-sm font-semibold text-slate-900">Officer Account Profile & Security</h2>
           </div>
-          <p className="mt-1 text-xs text-slate-400">
-            Signed in as <strong className="text-purple-300">{user.email}</strong> • Role: Safety Reviewer
+          <p className="mt-1 text-xs text-slate-600">
+            Signed in as <strong className="text-purple-800">{user.email}</strong> • Role: Safety Reviewer
           </p>
 
           {profileMsg && (
-            <div className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+            <div className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-50 p-3 text-xs text-emerald-700">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
               <span>{profileMsg}</span>
             </div>
           )}
 
           {profileErr && (
-            <div className="mt-3 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-300">
+            <div className="mt-3 rounded-xl border border-red-500/30 bg-red-50 p-3 text-xs text-red-700">
               {profileErr}
             </div>
           )}
 
           <form onSubmit={handleUpdateProfile} className="mt-4 grid gap-4 md:grid-cols-3">
-            <label className="text-xs text-slate-400">
+            <label className="text-xs text-slate-600">
               Full Name
               <input
                 type="text"
                 value={profileName}
                 onChange={(e) => setProfileName(e.target.value)}
-                className="mt-2 w-full rounded-xl border border-white/10 bg-navy-900 px-3 py-2 text-sm text-white"
+                className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900"
                 placeholder="Officer Name"
               />
             </label>
 
-            <label className="text-xs text-slate-400">
+            <label className="text-xs text-slate-600">
               Current Password (to change)
               <input
                 type="password"
                 value={currentPass}
                 onChange={(e) => setCurrentPass(e.target.value)}
-                className="mt-2 w-full rounded-xl border border-white/10 bg-navy-900 px-3 py-2 text-sm text-white"
+                className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900"
                 placeholder="Current password"
               />
             </label>
 
-            <label className="text-xs text-slate-400">
+            <label className="text-xs text-slate-600">
               New Password
               <input
                 type="password"
                 value={newPass}
                 onChange={(e) => setNewPass(e.target.value)}
-                className="mt-2 w-full rounded-xl border border-white/10 bg-navy-900 px-3 py-2 text-sm text-white"
+                className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900"
                 placeholder="Minimum 8 characters"
               />
             </label>
@@ -172,7 +172,7 @@ export function SettingsPage() {
               <button
                 type="submit"
                 disabled={profileLoading}
-                className="rounded-xl bg-purple-600 px-4 py-2 text-xs font-semibold text-white shadow-md shadow-purple-900/40 hover:bg-purple-500 disabled:opacity-50"
+                className="rounded-xl bg-purple-600 px-4 py-2 text-xs font-semibold text-slate-900 shadow-md shadow-purple-200 hover:bg-purple-500 disabled:opacity-50"
               >
                 {profileLoading ? "Updating Profile..." : "Update Account Profile"}
               </button>
@@ -183,33 +183,33 @@ export function SettingsPage() {
 
       {error ? <ErrorBanner message={error} /> : null}
       {saved ? (
-        <div className="rounded-xl border border-teal-500/30 bg-teal-500/10 px-4 py-2 text-sm text-teal-200">
+        <div className="rounded-xl border border-teal-500/30 bg-teal-50 px-4 py-2 text-sm text-teal-800">
           {saved}
         </div>
       ) : null}
 
-      <div className="rounded-2xl border border-white/10 bg-navy-800/70 p-4">
-        <h2 className="text-sm font-semibold text-white">YOLO Model Status</h2>
-        <p className="mt-1 text-xs text-slate-400">{settings.model.message}</p>
-        <p className="mt-2 text-xs text-slate-400">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4">
+        <h2 className="text-sm font-semibold text-slate-900">YOLO Model Status</h2>
+        <p className="mt-1 text-xs text-slate-600">{settings.model.message}</p>
+        <p className="mt-2 text-xs text-slate-600">
           Loaded classes:{" "}
-          <span className="font-mono text-cyan-300">
+          <span className="font-mono text-cyan-700">
             {settings.model.class_names.length ? settings.model.class_names.join(", ") : "none"}
           </span>
         </p>
       </div>
 
       <form onSubmit={saveSettings} className="grid gap-4 md:grid-cols-2">
-        <label className="text-xs text-slate-400 md:col-span-2">
+        <label className="text-xs text-slate-600 md:col-span-2">
           Model path (.pt file)
           <input
             type="text"
             value={settings.model_path}
             onChange={(e) => setSettings({ ...settings, model_path: e.target.value })}
-            className="mt-2 w-full rounded-xl border border-white/10 bg-navy-900 px-3 py-2 font-mono text-sm text-white"
+            className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900"
           />
         </label>
-        <label className="text-xs text-slate-400">
+        <label className="text-xs text-slate-600">
           Confidence threshold ({settings.confidence_threshold})
           <input
             type="range"
@@ -221,7 +221,7 @@ export function SettingsPage() {
             className="mt-2 w-full"
           />
         </label>
-        <label className="text-xs text-slate-400">
+        <label className="text-xs text-slate-600">
           IoU threshold ({settings.iou_threshold})
           <input
             type="range"
@@ -233,7 +233,7 @@ export function SettingsPage() {
             className="mt-2 w-full"
           />
         </label>
-        <label className="text-xs text-slate-400">
+        <label className="text-xs text-slate-600">
           Video sampling (FPS)
           <input
             type="number"
@@ -242,10 +242,10 @@ export function SettingsPage() {
             step={0.2}
             value={settings.video_sample_fps}
             onChange={(e) => setSettings({ ...settings, video_sample_fps: Number(e.target.value) })}
-            className="mt-2 w-full rounded-xl border border-white/10 bg-navy-900 px-3 py-2"
+            className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2"
           />
         </label>
-        <label className="text-xs text-slate-400">
+        <label className="text-xs text-slate-600">
           Max frames per video
           <input
             type="number"
@@ -253,10 +253,10 @@ export function SettingsPage() {
             max={300}
             value={settings.max_video_frames}
             onChange={(e) => setSettings({ ...settings, max_video_frames: Number(e.target.value) })}
-            className="mt-2 w-full rounded-xl border border-white/10 bg-navy-900 px-3 py-2"
+            className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2"
           />
         </label>
-        <label className="text-xs text-slate-400 md:col-span-2">
+        <label className="text-xs text-slate-600 md:col-span-2">
           Max upload (MB)
           <input
             type="number"
@@ -264,7 +264,7 @@ export function SettingsPage() {
             max={500}
             value={settings.max_upload_mb}
             onChange={(e) => setSettings({ ...settings, max_upload_mb: Number(e.target.value) })}
-            className="mt-2 w-full rounded-xl border border-white/10 bg-navy-900 px-3 py-2"
+            className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2"
           />
         </label>
         <div className="md:col-span-2">
@@ -275,13 +275,13 @@ export function SettingsPage() {
       </form>
 
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-white">Safety rules</h2>
+        <h2 className="text-sm font-semibold text-slate-900">Safety rules</h2>
         {rules.map((rule) => (
-          <article key={rule.id} className="rounded-2xl border border-white/10 bg-navy-800/70 p-4">
+          <article key={rule.id} className="rounded-2xl border border-slate-200 bg-white p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="font-medium text-white">{rule.name}</h3>
-                <p className="text-xs text-slate-400">{rule.description}</p>
+                <h3 className="font-medium text-slate-900">{rule.name}</h3>
+                <p className="text-xs text-slate-600">{rule.description}</p>
               </div>
               <div className="flex items-center gap-2">
                 {rule.class_available === false ? <StatusBadge value="needs_review" /> : null}
@@ -289,18 +289,18 @@ export function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => toggleRule(rule)}
-                  className={`rounded-lg px-3 py-1 text-xs ${rule.enabled ? "bg-teal-500/20 text-teal-200" : "bg-white/10 text-slate-400"}`}
+                  className={`rounded-lg px-3 py-1 text-xs ${rule.enabled ? "bg-teal-100 text-teal-800" : "bg-slate-100 text-slate-600"}`}
                 >
                   {rule.enabled ? "Enabled" : "Disabled"}
                 </button>
               </div>
             </div>
-            <label className="mt-3 block text-xs text-slate-400">
+            <label className="mt-3 block text-xs text-slate-600">
               Class aliases (must match the model names)
               <input
                 defaultValue={rule.class_aliases.join(", ")}
                 onBlur={(e) => saveAliases(rule, e.target.value)}
-                className="mt-2 w-full rounded-xl border border-white/10 bg-navy-900 px-3 py-2 text-sm text-white"
+                className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900"
               />
             </label>
           </article>

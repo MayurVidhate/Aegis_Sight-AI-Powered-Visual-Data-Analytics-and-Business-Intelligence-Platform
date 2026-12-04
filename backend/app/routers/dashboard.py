@@ -11,13 +11,14 @@ from app.models import (
     DetectionJob,
     ExtractedSafetyItem,
     SafetyDocument,
+    SafetyIncident,
     SafetyRule,
     SearchQueryLog,
     Violation,
 )
 from app.routers.jobs import to_summary, to_violation
 from app.routers.settings import build_model_status
-from app.schemas import DashboardStats, DocumentAnalytics
+from app.schemas import DashboardStats, DocumentAnalytics, IncidentAnalytics
 from app.services.detector import Detector
 from app.services.storage import get_or_create_settings
 
@@ -130,6 +131,99 @@ def dashboard(db: Session = Depends(get_db), detector: Detector = Depends(detect
         search_queries=int(search_queries),
     )
 
+    # Incident management analytics
+    total_incidents = int(
+        db.query(func.count(SafetyIncident.id)).scalar() or 0
+    )
+
+    awaiting_approval_incidents = int(
+        db.query(func.count(SafetyIncident.id))
+        .filter(SafetyIncident.status == "awaiting_approval")
+        .scalar() or 0
+    )
+
+    logged_incidents = int(
+        db.query(func.count(SafetyIncident.id))
+        .filter(SafetyIncident.status == "logged")
+        .scalar() or 0
+    )
+
+    incident_status_rows = (
+        db.query(SafetyIncident.status, func.count(SafetyIncident.id))
+        .group_by(SafetyIncident.status)
+        .all()
+    )
+    incidents_by_status = [
+        {"status": str(status or "unknown"), "count": int(total)}
+        for status, total in incident_status_rows
+    ]
+
+    incident_severity_rows = (
+        db.query(SafetyIncident.severity, func.count(SafetyIncident.id))
+        .group_by(SafetyIncident.severity)
+        .all()
+    )
+    incidents_by_severity = [
+        {"severity": str(severity or "unknown"), "count": int(total)}
+        for severity, total in incident_severity_rows
+    ]
+
+    incident_category_rows = (
+        db.query(SafetyIncident.category, func.count(SafetyIncident.id))
+        .group_by(SafetyIncident.category)
+        .all()
+    )
+    incidents_by_category = [
+        {"category": str(category or "unknown"), "count": int(total)}
+        for category, total in incident_category_rows
+    ]
+
+    incident_day_rows = (
+        db.query(
+            func.date(SafetyIncident.created_at),
+            func.count(SafetyIncident.id),
+        )
+        .filter(SafetyIncident.created_at >= start)
+        .group_by(func.date(SafetyIncident.created_at))
+        .all()
+    )
+    incident_day_map = {
+        str(day): int(total) for day, total in incident_day_rows
+    }
+    incidents_by_day = []
+    for offset in range(6, -1, -1):
+        day = (
+            datetime.now(timezone.utc) - timedelta(days=offset)
+        ).date().isoformat()
+        incidents_by_day.append({
+            "date": day,
+            "incidents": incident_day_map.get(day, 0),
+        })
+
+    notification_rows = (
+        db.query(
+            SafetyIncident.notification_status,
+            func.count(SafetyIncident.id),
+        )
+        .group_by(SafetyIncident.notification_status)
+        .all()
+    )
+    notification_outcomes = [
+        {"status": str(status or "unknown"), "count": int(total)}
+        for status, total in notification_rows
+    ]
+
+    incident_intelligence = IncidentAnalytics(
+        total_incidents=total_incidents,
+        awaiting_approval_incidents=awaiting_approval_incidents,
+        logged_incidents=logged_incidents,
+        incidents_by_status=incidents_by_status,
+        incidents_by_severity=incidents_by_severity,
+        incidents_by_category=incidents_by_category,
+        incidents_by_day=incidents_by_day,
+        notification_outcomes=notification_outcomes,
+    )
+
     return DashboardStats(
         total_jobs=count_jobs(),
         completed_jobs=count_jobs("completed"),
@@ -148,4 +242,5 @@ def dashboard(db: Session = Depends(get_db), detector: Detector = Depends(detect
         recent_jobs=[to_summary(job) for job in recent_jobs],
         recent_violations=[to_violation(row) for row in recent_violations],
         document_intelligence=document_intelligence,
+        incident_intelligence=incident_intelligence,
     )

@@ -39,9 +39,11 @@ def review_violation(violation_id: int, payload: ViolationReviewIn, db: Session 
             status_code=400,
             detail="Status must be confirmed_violation, cleared, or needs_review.",
         )
-    if row.status in {"confirmed_violation", "cleared"} and payload.status != row.status:
-        if row.status not in REVIEWABLE and payload.status in REVIEW_TARGETS:
-            pass
+    if row.status not in REVIEWABLE and payload.status != row.status:
+        raise HTTPException(
+            status_code=400,
+            detail="A reviewed violation cannot be changed to a different status.",
+        )
     row.status = payload.status
     if payload.notes is not None:
         row.notes = payload.notes

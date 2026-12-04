@@ -121,6 +121,18 @@ export type DashboardStats = {
   recent_jobs: JobSummary[];
   recent_violations: Violation[];
   document_intelligence?: DocumentAnalytics;
+  incident_intelligence?: IncidentAnalytics;
+};
+
+export type IncidentAnalytics = {
+  total_incidents: number;
+  awaiting_approval_incidents: number;
+  logged_incidents: number;
+  incidents_by_status: { status: string; count: number }[];
+  incidents_by_severity: { severity: string; count: number }[];
+  incidents_by_category: { category: string; count: number }[];
+  incidents_by_day: { date: string; incidents: number }[];
+  notification_outcomes: { status: string; count: number }[];
 };
 
 export type User = {
@@ -287,6 +299,7 @@ export type EvaluationQueryDetail = {
   recall_at_k: number;
   reciprocal_rank: number;
   grounded_score: number;
+  hit_rate_at_k: number;
 };
 
 export type EvaluationSummary = {
@@ -297,7 +310,8 @@ export type EvaluationSummary = {
   mean_recall_at_k: number;
   mean_reciprocal_rank: number;
   mean_grounding_score: number;
-  mean_visual_accuracy: number;
+  mean_hit_rate_at_k: number;
+  mean_visual_accuracy: number | null;
   created_at: string;
   queries: EvaluationQueryDetail[];
 };

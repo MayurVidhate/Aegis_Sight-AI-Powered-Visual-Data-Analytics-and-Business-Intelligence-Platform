@@ -39,8 +39,10 @@ def test_query_understanding():
     assert res["requires_retrieval"] is True
 
 
-def test_document_retriever():
+def test_document_retriever(db_session: Session, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("app.services.agent.nodes.SessionLocal", lambda: db_session)
     state: AgentState = {
+        "user_id": 1,
         "query": "What PPE is required in Zone A?",
         "identified_zone": "Zone A",
         "workflow_trace": [],
@@ -131,7 +133,8 @@ def test_incident_logger_and_deduplication(db_session, monkeypatch):
     assert res2["incident_record"]["id"] == inc_id  # Reused existing incident!
 
 
-def test_supervisor_alert_dev_fallback():
+def test_supervisor_alert_dev_fallback(db_session: Session, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("app.services.agent.nodes.SessionLocal", lambda: db_session)
     state: AgentState = {
         "incident_record": {
             "id": "INC-TEST-9999",
@@ -151,7 +154,12 @@ def test_supervisor_alert_dev_fallback():
     assert res["notification_record"]["status"] in ("logged_dev", "sent")
 
 
-def test_full_langgraph_invocation():
+def test_full_langgraph_invocation(db_session: Session, monkeypatch: pytest.MonkeyPatch):
+    from sqlalchemy.orm import sessionmaker
+    TestingSession = sessionmaker(bind=db_session.get_bind(), autoflush=False, autocommit=False, future=True)
+    monkeypatch.setattr("app.services.agent.nodes.SessionLocal", TestingSession)
+    monkeypatch.setattr("app.database.SessionLocal", TestingSession)
+
     initial_state = {
         "user_id": 1,
         "conversation_id": "langgraph-test-conv",
@@ -210,7 +218,12 @@ def test_incident_approval_api(authenticated_client: TestClient, db_session: Ses
     assert updated["reviewed_by"] is not None
 
 
-def test_evaluation_engine():
+def test_evaluation_engine(db_session: Session, monkeypatch: pytest.MonkeyPatch):
+    from sqlalchemy.orm import sessionmaker
+    TestingSession = sessionmaker(bind=db_session.get_bind(), autoflush=False, autocommit=False, future=True)
+    monkeypatch.setattr("app.services.agent.evaluation.SessionLocal", TestingSession)
+    monkeypatch.setattr("app.database.SessionLocal", TestingSession)
+
     summary = run_multimodal_rag_evaluation(k=3)
     assert summary["total_queries"] >= 5
     assert summary["mean_recall_at_k"] > 0.0

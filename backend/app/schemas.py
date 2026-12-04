@@ -131,6 +131,17 @@ class DocumentAnalytics(BaseModel):
     search_queries: int = 0
 
 
+class IncidentAnalytics(BaseModel):
+    total_incidents: int = 0
+    awaiting_approval_incidents: int = 0
+    logged_incidents: int = 0
+    incidents_by_status: list[dict[str, int | str]] = Field(default_factory=list)
+    incidents_by_severity: list[dict[str, int | str]] = Field(default_factory=list)
+    incidents_by_category: list[dict[str, int | str]] = Field(default_factory=list)
+    incidents_by_day: list[dict[str, int | str]] = Field(default_factory=list)
+    notification_outcomes: list[dict[str, int | str]] = Field(default_factory=list)
+
+
 class DashboardStats(BaseModel):
     total_jobs: int
     completed_jobs: int
@@ -149,6 +160,7 @@ class DashboardStats(BaseModel):
     violations_by_category: list[dict[str, int | str]]
     violations_by_day: list[dict[str, int | str]]
     document_intelligence: DocumentAnalytics = Field(default_factory=DocumentAnalytics)
+    incident_intelligence: IncidentAnalytics = Field(default_factory=IncidentAnalytics)
 
 
 class RegisterIn(BaseModel):
@@ -402,6 +414,7 @@ class EvaluationQueryDetail(BaseModel):
     recall_at_k: float = 0.0
     reciprocal_rank: float = 0.0
     grounded_score: float = 0.0
+    hit_rate_at_k: float = 0.0
 
 
 class EvaluationSummaryOut(BaseModel):
@@ -412,6 +425,7 @@ class EvaluationSummaryOut(BaseModel):
     mean_recall_at_k: float
     mean_reciprocal_rank: float
     mean_grounding_score: float
-    mean_visual_accuracy: float
+    mean_hit_rate_at_k: float = 0.0
+    mean_visual_accuracy: float | None = None
     created_at: datetime
     queries: list[EvaluationQueryDetail] = []

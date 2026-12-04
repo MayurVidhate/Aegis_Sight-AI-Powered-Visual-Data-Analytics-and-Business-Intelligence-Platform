@@ -128,7 +128,9 @@ def test_knowledge_base_qa_required_questions(client: TestClient):
     token = _auth_token(client, "safety_qa@aegis.com")
     headers = {"Authorization": f"Bearer {token}"}
 
-    sample_pdf = Path("backend/data/documents/10e30ffe-cad0-43a5-ba0f-b8486316ce7e.pdf")
+    sample_pdf = Path("data/documents/10e30ffe-cad0-43a5-ba0f-b8486316ce7e.pdf")
+    if not sample_pdf.is_file():
+        sample_pdf = Path("backend/data/documents/10e30ffe-cad0-43a5-ba0f-b8486316ce7e.pdf")
     assert sample_pdf.is_file(), "Sample policy PDF file must exist"
 
     pdf_bytes = sample_pdf.read_bytes()
