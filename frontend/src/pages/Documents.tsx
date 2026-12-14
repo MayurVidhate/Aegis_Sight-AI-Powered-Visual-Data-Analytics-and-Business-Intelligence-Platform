@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
   Eye,
+  FileCheck2,
+  FileText,
+  Layers,
   Loader2,
   RefreshCw,
   Search,
@@ -11,8 +13,11 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { EmptyState, ErrorBanner, LoadingBlock } from "../components/EmptyState";
+import { PageHeader } from "../components/PageHeader";
+import { StatCard } from "../components/StatCard";
 import type { DocumentPreview, ExtractedSafetyItem, SafetyDocument } from "../types";
 
 export function DocumentsPage() {
@@ -54,7 +59,6 @@ export function DocumentsPage() {
 
   useEffect(() => {
     fetchDocuments();
-    // Poll every 5s if any document is currently in "uploaded" or "processing" status
     const interval = setInterval(() => {
       setDocuments((prev) => {
         const hasPending = prev.some((d) => d.status === "uploaded" || d.status === "processing");
@@ -147,7 +151,6 @@ export function DocumentsPage() {
     }
   };
 
-  // Filtered documents
   const filteredDocuments = documents.filter((doc) => {
     const matchesStatus =
       statusFilter === "all" ||
@@ -167,25 +170,44 @@ export function DocumentsPage() {
   const getExtBadge = (ext: string) => {
     switch (ext.toLowerCase()) {
       case ".pdf":
-        return <span className="rounded bg-rose-500/20 px-2 py-0.5 text-[11px] font-semibold text-rose-700">PDF</span>;
+        return (
+          <span className="rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">
+            PDF
+          </span>
+        );
       case ".docx":
-        return <span className="rounded bg-blue-500/20 px-2 py-0.5 text-[11px] font-semibold text-blue-300">DOCX</span>;
+        return (
+          <span className="rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-700">
+            DOCX
+          </span>
+        );
       case ".csv":
-        return <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">CSV</span>;
+        return (
+          <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+            CSV
+          </span>
+        );
       default:
-        return <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-700">TXT</span>;
+        return (
+          <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700">
+            TXT
+          </span>
+        );
     }
   };
 
   const getStatusBadge = (status: string, needsOcr: boolean) => {
     if (status === "processed") {
       return (
-        <div className="flex items-center gap-1.5">
-          <span className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-400 border border-emerald-500/30">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
             <CheckCircle2 className="h-3.5 w-3.5" /> Processed
           </span>
           {needsOcr && (
-            <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-700 border border-amber-500/30" title="Scanned or image-based document">
+            <span
+              className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800"
+              title="Scanned or image-based document"
+            >
               Needs OCR
             </span>
           )}
@@ -194,13 +216,13 @@ export function DocumentsPage() {
     }
     if (status === "processing" || status === "uploaded") {
       return (
-        <span className="flex items-center gap-1.5 rounded-full bg-cyan-500/10 px-2.5 py-1 text-xs font-medium text-cyan-700 border border-cyan-500/30">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-700">
           <Loader2 className="h-3.5 w-3.5 animate-spin" /> Processing
         </span>
       );
     }
     return (
-      <span className="flex items-center gap-1 rounded-full bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-400 border border-rose-500/30">
+      <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
         <AlertTriangle className="h-3.5 w-3.5" /> Failed
       </span>
     );
@@ -214,70 +236,78 @@ export function DocumentsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-xs uppercase tracking-[0.25em] text-teal-700">Knowledge & Safety Documents</p>
-          <h1 className="mt-1 text-3xl font-semibold text-slate-900">Document Library</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Upload site protocols, OSHA manuals, and safety checklists for automated intelligence extraction.
-          </p>
-        </div>
-
-        {/* Upload Trigger Button */}
-        <div>
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={(e) => handleFileUpload(e.target.files)}
-            multiple
-            accept=".pdf,.docx,.txt,.csv"
-            className="hidden"
-          />
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            disabled={uploading}
-            className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 px-4 py-2.5 text-sm font-semibold text-navy-950 shadow-lg shadow-cyan-900/40 transition hover:from-teal-400 hover:to-cyan-400 disabled:opacity-50"
-          >
-            {uploading ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Uploading & Parsing...</span>
-              </>
-            ) : (
-              <>
-                <Upload className="h-4 w-4" />
-                <span>Upload Documents</span>
-              </>
-            )}
-          </button>
-        </div>
-      </header>
+      <PageHeader
+        eyebrow="Knowledge & Safety Documents"
+        title="Document Library"
+        description="Upload site protocols, OSHA manuals, and safety checklists for automated intelligence extraction."
+        actions={
+          <div>
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={(e) => handleFileUpload(e.target.files)}
+              multiple
+              accept=".pdf,.docx,.txt,.csv"
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploading}
+              className="aegis-btn-primary"
+            >
+              {uploading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Uploading & Parsing...</span>
+                </>
+              ) : (
+                <>
+                  <Upload className="h-4 w-4" />
+                  <span>Upload Documents</span>
+                </>
+              )}
+            </button>
+          </div>
+        }
+      />
 
       {error && <ErrorBanner message={error} />}
 
       {/* Summary Stat Grid */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium text-slate-600">Total Documents</p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">{documents.length}</p>
-          <p className="mt-1 text-xs text-slate-500">{totalPages} pages extracted</p>
-        </div>
-        <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-4 shadow-sm">
-          <p className="text-xs font-medium text-emerald-700">Indexed & Ready</p>
-          <p className="mt-1 text-2xl font-bold text-emerald-400">{totalProcessed}</p>
-          <p className="mt-1 text-xs text-emerald-400/70">Full text search active</p>
-        </div>
-        <div className="rounded-2xl border border-cyan-500/20 bg-cyan-500/5 p-4 shadow-sm">
-          <p className="text-xs font-medium text-cyan-700">In Pipeline</p>
-          <p className="mt-1 text-2xl font-bold text-cyan-400">{totalProcessing}</p>
-          <p className="mt-1 text-xs text-cyan-400/70">Text extraction active</p>
-        </div>
-        <div className="rounded-2xl border border-purple-500/20 bg-purple-500/5 p-4 shadow-sm">
-          <p className="text-xs font-medium text-purple-700">Supported Formats</p>
-          <p className="mt-1 text-sm font-semibold text-slate-900">PDF, DOCX, TXT, CSV</p>
-          <p className="mt-1 text-xs text-purple-400/70">Up to 25MB each</p>
-        </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Total Documents"
+          value={documents.length}
+          tag="Library"
+          hint={`${totalPages} pages extracted`}
+          icon={FileText}
+          tone="blue"
+        />
+        <StatCard
+          label="Indexed & Ready"
+          value={totalProcessed}
+          tag="Searchable"
+          hint="Full text search active"
+          icon={FileCheck2}
+          tone="green"
+        />
+        <StatCard
+          label="In Pipeline"
+          value={totalProcessing}
+          tag="Queue"
+          hint="Text extraction active"
+          icon={Loader2}
+          tone="teal"
+        />
+        <StatCard
+          label="Supported Formats"
+          value="4 Types"
+          tag="25 MB"
+          hint="PDF, DOCX, TXT, CSV"
+          icon={Layers}
+          tone="lavender"
+        />
       </div>
 
       {/* Drag & Drop Area */}
@@ -288,41 +318,42 @@ export function DocumentsPage() {
           handleFileUpload(e.dataTransfer.files);
         }}
         onClick={() => fileInputRef.current?.click()}
-        className="group flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-white/40 p-8 text-center transition hover:border-cyan-400/50 hover:bg-white/70"
+        className="group flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-white p-8 text-center shadow-card transition hover:border-teal-400 hover:bg-teal-50/30"
       >
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-50 text-cyan-400 transition group-hover:scale-110 group-hover:bg-cyan-400/10">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-teal-700 ring-1 ring-teal-200/70 transition group-hover:scale-105 group-hover:bg-teal-100">
           <Upload className="h-6 w-6" />
         </div>
-        <h3 className="mt-3 text-sm font-semibold text-slate-900">
+        <h3 className="mt-3 text-sm font-bold text-slate-900">
           Drop safety manuals, SOPs, or inspection checklists here
         </h3>
         <p className="mt-1 text-xs text-slate-600">
-          Supports PDF, DOCX, TXT, and CSV up to 25MB • Automated chunking and deduplication
+          Supports PDF, DOCX, TXT, and CSV up to 25MB · Automated chunking and deduplication
         </p>
       </div>
 
       {/* Filter and Search Bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-600" />
+        <div className="relative max-w-sm flex-1">
+          <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Filter documents by name..."
-            className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+            className="aegis-input py-2 pl-10 text-xs"
           />
         </div>
 
-        <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white/80 p-1">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
           {["all", "processed", "pending", "failed"].map((f) => (
             <button
               key={f}
+              type="button"
               onClick={() => setStatusFilter(f)}
-              className={`rounded-lg px-3 py-1 text-xs font-medium capitalize transition ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition ${
                 statusFilter === f
-                  ? "bg-cyan-400/20 text-cyan-700"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-teal-600 text-white shadow-sm"
+                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
               }`}
             >
               {f}
@@ -337,130 +368,141 @@ export function DocumentsPage() {
           Upload safety manuals, policies, or site rules to start querying them with semantic AI.
         </EmptyState>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white/60 shadow-sm">
-          <table className="w-full text-left text-sm text-slate-600">
-            <thead className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase tracking-wider text-slate-600">
-              <tr>
-                <th className="px-4 py-3.5">Document Name</th>
-                <th className="px-4 py-3.5">Status</th>
-                <th className="px-4 py-3.5">Pages / Rows</th>
-                <th className="px-4 py-3.5">Size</th>
-                <th className="px-4 py-3.5">Uploaded</th>
-                <th className="px-4 py-3.5 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {filteredDocuments.map((doc) => (
-                <tr key={doc.id} className="transition hover:bg-white/[0.02]">
-                  <td className="px-4 py-3.5">
-                    <div className="flex items-center gap-2.5">
-                      {getExtBadge(doc.file_ext)}
-                      <span className="font-medium text-slate-900 max-w-xs truncate" title={doc.original_filename}>
-                        {doc.original_filename}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5">
-                    {getStatusBadge(doc.status, doc.needs_ocr)}
-                    {doc.error_message && (
-                      <p className="mt-1 text-[11px] text-rose-400 max-w-xs truncate" title={doc.error_message}>
-                        {doc.error_message}
-                      </p>
-                    )}
-                  </td>
-                  <td className="px-4 py-3.5 text-xs text-slate-600">
-                    {doc.page_count > 0 ? (
-                      <span>
-                        <strong className="text-slate-900">{doc.page_count}</strong> {doc.file_ext === ".csv" ? "rows" : "pages"} (
-                        {(doc.char_count || 0).toLocaleString()} chars)
-                      </span>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                  <td className="px-4 py-3.5 text-xs text-slate-600">{formatBytes(doc.size_bytes)}</td>
-                  <td className="px-4 py-3.5 text-xs text-slate-600">
-                    {new Date(doc.created_at).toLocaleDateString()} {new Date(doc.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  </td>
-                  <td className="px-4 py-3.5 text-right">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button
-                        onClick={() => openPreview(doc)}
-                        className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 hover:text-cyan-700"
-                        title="View document text pages"
-                      >
-                        <Eye className="h-4 w-4" />
-                      </button>
-                      <button
-                        onClick={() => openExtractions(doc)}
-                        className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 hover:text-purple-700"
-                        title="View extracted safety intelligence"
-                      >
-                        <ShieldAlert className="h-4 w-4" />
-                      </button>
-                      <button
-                        onClick={() => handleReprocess(doc.id)}
-                        className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 hover:text-teal-700"
-                        title="Re-run extraction pipeline"
-                      >
-                        <RefreshCw className="h-4 w-4" />
-                      </button>
-                      <button
-                        onClick={() => handleDelete(doc.id, doc.original_filename)}
-                        className="rounded-lg p-1.5 text-slate-600 hover:bg-rose-500/20 hover:text-rose-400"
-                        title="Delete document"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </td>
+        <div className="aegis-card overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-left text-sm text-slate-600">
+              <thead className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                <tr>
+                  <th className="px-5 py-3.5">Document Name</th>
+                  <th className="px-4 py-3.5">Status</th>
+                  <th className="px-4 py-3.5">Pages / Rows</th>
+                  <th className="px-4 py-3.5">Size</th>
+                  <th className="px-4 py-3.5">Uploaded</th>
+                  <th className="px-5 py-3.5 text-right">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-200/70">
+                {filteredDocuments.map((doc) => (
+                  <tr key={doc.id} className="transition hover:bg-teal-50/30">
+                    <td className="px-5 py-3.5">
+                      <div className="flex items-center gap-2.5">
+                        {getExtBadge(doc.file_ext)}
+                        <span
+                          className="max-w-xs truncate font-semibold text-slate-900"
+                          title={doc.original_filename}
+                        >
+                          {doc.original_filename}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      {getStatusBadge(doc.status, doc.needs_ocr)}
+                      {doc.error_message && (
+                        <p className="mt-1 max-w-xs truncate text-[11px] text-rose-700" title={doc.error_message}>
+                          {doc.error_message}
+                        </p>
+                      )}
+                    </td>
+                    <td className="px-4 py-3.5 text-xs text-slate-600">
+                      {doc.page_count > 0 ? (
+                        <span>
+                          <strong className="text-slate-900">{doc.page_count}</strong>{" "}
+                          {doc.file_ext === ".csv" ? "rows" : "pages"} ({(doc.char_count || 0).toLocaleString()} chars)
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-600">
+                      {formatBytes(doc.size_bytes)}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-600">
+                      {new Date(doc.created_at).toLocaleDateString()}{" "}
+                      {new Date(doc.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    </td>
+                    <td className="px-5 py-3.5 text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() => openPreview(doc)}
+                          className="rounded-lg p-1.5 text-slate-500 transition hover:bg-sky-50 hover:text-sky-700"
+                          title="View document text pages"
+                        >
+                          <Eye className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openExtractions(doc)}
+                          className="rounded-lg p-1.5 text-slate-500 transition hover:bg-violet-50 hover:text-violet-700"
+                          title="View extracted safety intelligence"
+                        >
+                          <ShieldAlert className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleReprocess(doc.id)}
+                          className="rounded-lg p-1.5 text-slate-500 transition hover:bg-teal-50 hover:text-teal-700"
+                          title="Re-run extraction pipeline"
+                        >
+                          <RefreshCw className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(doc.id, doc.original_filename)}
+                          className="rounded-lg p-1.5 text-slate-500 transition hover:bg-rose-50 hover:text-rose-700"
+                          title="Delete document"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
       {/* Document Pages Preview Modal */}
       {previewDocId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-sm">
           <div className="flex max-h-[90vh] w-full max-w-4xl flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl">
-            {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
               <div>
-                <h3 className="text-base font-semibold text-slate-900">
+                <h3 className="text-base font-bold text-slate-900">
                   {previewData?.document.original_filename || "Document Viewer"}
                 </h3>
-                <p className="text-xs text-slate-600">
-                  {previewData?.pages.length || 0} extracted page(s) • Grounded safety text
+                <p className="text-xs text-slate-500">
+                  {previewData?.pages.length || 0} extracted page(s) · Grounded safety text
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => setPreviewDocId(null)}
-                className="rounded-lg p-1 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            {/* Modal Body */}
             <div className="flex flex-1 flex-col overflow-hidden p-6">
               {previewLoading ? (
                 <div className="flex flex-1 items-center justify-center py-16">
-                  <Loader2 className="h-8 w-8 animate-spin text-cyan-400" />
+                  <Loader2 className="h-8 w-8 animate-spin text-teal-600" />
                 </div>
               ) : previewData?.pages && previewData.pages.length > 0 ? (
                 <div className="flex flex-1 flex-col gap-4 overflow-hidden">
-                  {/* Page selector pills */}
                   <div className="flex items-center gap-1.5 overflow-x-auto pb-2">
                     {previewData.pages.map((p) => (
                       <button
                         key={p.page_number}
+                        type="button"
                         onClick={() => setActivePreviewPage(p.page_number)}
-                        className={`rounded-lg px-3 py-1 text-xs font-medium transition ${
+                        className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
                           activePreviewPage === p.page_number
-                            ? "bg-cyan-500 text-navy-950 font-bold shadow-md shadow-cyan-900/30"
-                            : "bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                            ? "bg-teal-600 text-white shadow-sm"
+                            : "border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                         }`}
                       >
                         Page {p.page_number}
@@ -468,24 +510,23 @@ export function DocumentsPage() {
                     ))}
                   </div>
 
-                  {/* Page content box */}
-                  <div className="flex-1 overflow-y-auto rounded-xl border border-slate-200 bg-white/80 p-5 font-mono text-xs leading-relaxed text-slate-600 whitespace-pre-wrap selection:bg-cyan-400 selection:text-slate-900">
+                  <div className="flex-1 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50/70 p-5 font-mono text-xs leading-relaxed text-slate-700">
                     {previewData.pages.find((p) => p.page_number === activePreviewPage)?.text ||
                       "No content on this page."}
                   </div>
                 </div>
               ) : (
-                <div className="py-12 text-center text-slate-600 text-sm">
+                <div className="py-12 text-center text-sm text-slate-600">
                   No extracted text found for this document. Try clicking Re-process.
                 </div>
               )}
             </div>
 
-            {/* Modal Footer */}
             <div className="flex items-center justify-end border-t border-slate-200 px-6 py-3">
               <button
+                type="button"
                 onClick={() => setPreviewDocId(null)}
-                className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                className="aegis-btn-secondary py-1.5 text-xs"
               >
                 Close
               </button>
@@ -496,27 +537,25 @@ export function DocumentsPage() {
 
       {/* Safety Extractions Modal */}
       {extractionsDocId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div className="flex max-h-[90vh] w-full max-w-4xl flex-col rounded-2xl border border-purple-500/20 bg-white shadow-2xl">
-            {/* Modal Header */}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-sm">
+          <div className="flex max-h-[90vh] w-full max-w-4xl flex-col rounded-2xl border border-violet-200 bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
               <div>
-                <h3 className="text-base font-semibold text-slate-900">Extracted Safety Intelligence</h3>
-                <p className="text-xs text-purple-400">
-                  {extractionsDocName} • {extractionsList.length} categorized safety items
+                <h3 className="text-base font-bold text-slate-900">Extracted Safety Intelligence</h3>
+                <p className="text-xs font-medium text-violet-700">
+                  {extractionsDocName} · {extractionsList.length} categorized safety items
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => setExtractionsDocId(null)}
-                className="rounded-lg p-1 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            {/* Modal Body */}
-            <div className="flex flex-1 flex-col overflow-hidden p-6 space-y-4">
-              {/* Category filter */}
+            <div className="flex flex-1 flex-col space-y-4 overflow-hidden p-6">
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
                   "all",
@@ -529,11 +568,12 @@ export function DocumentsPage() {
                 ].map((cat) => (
                   <button
                     key={cat}
+                    type="button"
                     onClick={() => setSelectedCategory(cat)}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-medium capitalize transition ${
+                    className={`rounded-xl px-3 py-1.5 text-xs font-semibold capitalize transition ${
                       selectedCategory === cat
-                        ? "bg-purple-600 text-slate-900 shadow-md shadow-purple-900/30"
-                        : "bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        ? "bg-violet-600 text-white shadow-sm"
+                        : "border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                     }`}
                   >
                     {cat.replace(/_/g, " ")}
@@ -541,14 +581,13 @@ export function DocumentsPage() {
                 ))}
               </div>
 
-              {/* Items List */}
-              <div className="flex-1 overflow-y-auto space-y-3 pr-1">
+              <div className="flex-1 space-y-3 overflow-y-auto pr-1">
                 {extractionsLoading ? (
                   <div className="flex items-center justify-center py-16">
-                    <Loader2 className="h-8 w-8 animate-spin text-purple-400" />
+                    <Loader2 className="h-8 w-8 animate-spin text-violet-600" />
                   </div>
                 ) : extractionsList.length === 0 ? (
-                  <div className="py-12 text-center text-slate-600 text-sm">
+                  <div className="py-12 text-center text-sm text-slate-600">
                     No safety items were classified in this document.
                   </div>
                 ) : (
@@ -557,20 +596,20 @@ export function DocumentsPage() {
                     .map((item) => (
                       <div
                         key={item.id}
-                        className="rounded-xl border border-slate-200 bg-white/60 p-4 transition hover:border-purple-400/40"
+                        className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 transition hover:border-violet-300 hover:bg-white"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="rounded-full bg-purple-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-purple-700 uppercase tracking-wide">
+                          <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-violet-800">
                             {item.category.replace(/_/g, " ")}
                           </span>
-                          <span className="text-xs font-mono text-cyan-700">
+                          <span className="font-mono text-xs font-semibold text-teal-700">
                             Page / Row {item.page_number}
                           </span>
                         </div>
-                        <p className="mt-2 text-sm font-medium text-slate-900">{item.content}</p>
-                        <div className="mt-2.5 rounded-lg border border-slate-200 bg-white/[0.02] p-2.5 text-xs text-slate-600 italic">
-                          <span className="font-semibold text-slate-500 not-italic">Source passage: </span>
-                          "{item.source_passage}"
+                        <p className="mt-2 text-sm font-semibold text-slate-900">{item.content}</p>
+                        <div className="mt-2.5 rounded-lg border border-slate-200/80 bg-white p-2.5 text-xs italic text-slate-600">
+                          <span className="font-semibold not-italic text-slate-700">Source passage: </span>"
+                          {item.source_passage}"
                         </div>
                       </div>
                     ))
@@ -578,11 +617,11 @@ export function DocumentsPage() {
               </div>
             </div>
 
-            {/* Modal Footer */}
             <div className="flex items-center justify-end border-t border-slate-200 px-6 py-3">
               <button
+                type="button"
                 onClick={() => setExtractionsDocId(null)}
-                className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                className="aegis-btn-secondary py-1.5 text-xs"
               >
                 Close
               </button>

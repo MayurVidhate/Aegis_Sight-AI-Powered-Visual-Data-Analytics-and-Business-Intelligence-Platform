@@ -10,6 +10,14 @@ export default {
           800: "#102037",
           700: "#17304d",
         },
+        brand: {
+          50: "#eef7f6",
+          100: "#d5ecea",
+          200: "#addad6",
+          500: "#149188",
+          600: "#0f766e",
+          700: "#115e59",
+        },
         cyan: {
           glow: "#22d3ee",
         },
@@ -18,10 +26,13 @@ export default {
         },
       },
       fontFamily: {
-        sans: ["IBM Plex Sans", "Segoe UI", "sans-serif"],
+        sans: ["Inter", "Plus Jakarta Sans", "Segoe UI", "system-ui", "sans-serif"],
+        display: ["Plus Jakarta Sans", "Inter", "Segoe UI", "sans-serif"],
       },
       boxShadow: {
-        panel: "0 12px 40px rgba(0, 0, 0, 0.35)",
+        card: "0 1px 3px rgba(15, 23, 42, 0.04), 0 6px 16px -4px rgba(15, 23, 42, 0.05)",
+        "card-hover": "0 4px 12px rgba(15, 23, 42, 0.06), 0 12px 24px -6px rgba(15, 23, 42, 0.08)",
+        panel: "0 12px 36px -8px rgba(15, 23, 42, 0.12)",
       },
     },
   },

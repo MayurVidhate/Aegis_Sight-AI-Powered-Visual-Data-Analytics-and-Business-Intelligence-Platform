@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { ExternalLink, Filter } from "lucide-react";
 import { api } from "../api";
 import { EmptyState, ErrorBanner, LoadingBlock } from "../components/EmptyState";
+import { PageHeader } from "../components/PageHeader";
 import { StatusBadge } from "../components/StatusBadge";
 import type { JobSummary } from "../types";
 
@@ -25,77 +27,110 @@ export function HistoryPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs uppercase tracking-[0.25em] text-teal-700">Archive</p>
-          <h1 className="mt-1 text-3xl font-semibold text-slate-900">Detection history</h1>
-        </div>
-        <div className="flex gap-3">
-          <select
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
-          >
-            <option value="">All statuses</option>
-            <option value="completed">Completed</option>
-            <option value="failed">Failed</option>
-            <option value="processing">Processing</option>
-            <option value="pending">Pending</option>
-          </select>
-          <select
-            value={media}
-            onChange={(e) => setMedia(e.target.value)}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
-          >
-            <option value="">All media</option>
-            <option value="image">Images</option>
-            <option value="video">Videos</option>
-          </select>
-        </div>
-      </header>
+      <PageHeader
+        eyebrow="Archive"
+        title="Detection History"
+        description="Browse completed, active, and failed visual inspection jobs across images and videos."
+        actions={
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="hidden items-center gap-1.5 text-xs font-medium text-slate-500 sm:inline-flex">
+              <Filter className="h-3.5 w-3.5" /> Filters:
+            </span>
+            <select
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+              className="aegis-select"
+              aria-label="Filter by job status"
+            >
+              <option value="">All statuses</option>
+              <option value="completed">Completed</option>
+              <option value="failed">Failed</option>
+              <option value="processing">Processing</option>
+              <option value="pending">Pending</option>
+            </select>
+            <select
+              value={media}
+              onChange={(e) => setMedia(e.target.value)}
+              className="aegis-select"
+              aria-label="Filter by media type"
+            >
+              <option value="">All media</option>
+              <option value="image">Images</option>
+              <option value="video">Videos</option>
+            </select>
+          </div>
+        }
+      />
+
       {error ? <ErrorBanner message={error} /> : null}
       {loading ? (
-        <LoadingBlock />
+        <LoadingBlock label="Loading inspection history..." />
       ) : filtered.length === 0 ? (
-        <EmptyState title="No jobs match these filters">Run an analysis to create history records.</EmptyState>
+        <EmptyState title="No jobs match these filters">
+          Run an analysis on Analyze Media to create history records.
+        </EmptyState>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200">
-          <table className="min-w-full text-left text-sm">
-            <thead className="bg-white text-xs uppercase tracking-wider text-slate-600">
-              <tr>
-                <th className="px-4 py-3">File</th>
-                <th className="px-4 py-3">When</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Boxes</th>
-                <th className="px-4 py-3">Potential</th>
-                <th className="px-4 py-3">Review</th>
-                <th className="px-4 py-3">Confirmed</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((job) => (
-                <tr key={job.id} className="border-t border-slate-200 hover:bg-slate-50">
-                  <td className="px-4 py-3">
-                    <Link to={`/history/${job.id}`} className="text-cyan-700 hover:underline">
-                      {job.original_filename}
-                    </Link>
-                    <div className="mt-1">
-                      <StatusBadge value={job.media_type} />
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-slate-600">{new Date(job.created_at).toLocaleString()}</td>
-                  <td className="px-4 py-3">
-                    <StatusBadge value={job.status} />
-                    {job.error_message ? <p className="mt-1 max-w-xs text-xs text-red-700">{job.error_message}</p> : null}
-                  </td>
-                  <td className="px-4 py-3">{job.detection_count}</td>
-                  <td className="px-4 py-3">{job.potential_count}</td>
-                  <td className="px-4 py-3">{job.needs_review_count}</td>
-                  <td className="px-4 py-3">{job.confirmed_count}</td>
+        <div className="aegis-card overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                <tr>
+                  <th className="px-5 py-3.5">File</th>
+                  <th className="px-4 py-3.5">When</th>
+                  <th className="px-4 py-3.5">Status</th>
+                  <th className="px-4 py-3.5">Boxes</th>
+                  <th className="px-4 py-3.5">Potential</th>
+                  <th className="px-4 py-3.5">Review</th>
+                  <th className="px-5 py-3.5">Confirmed</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-200/70">
+                {filtered.map((job) => (
+                  <tr key={job.id} className="transition hover:bg-teal-50/30">
+                    <td className="px-5 py-3.5">
+                      <Link
+                        to={`/history/${job.id}`}
+                        className="inline-flex items-center gap-1.5 font-semibold text-teal-700 hover:text-teal-900 hover:underline"
+                      >
+                        <span className="max-w-[240px] truncate">{job.original_filename}</span>
+                        <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                      </Link>
+                      <div className="mt-1.5">
+                        <StatusBadge value={job.media_type} />
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-600">
+                      {new Date(job.created_at).toLocaleString()}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <StatusBadge value={job.status} />
+                      {job.error_message ? (
+                        <p className="mt-1.5 max-w-xs text-xs text-rose-700">{job.error_message}</p>
+                      ) : null}
+                    </td>
+                    <td className="px-4 py-3.5 font-semibold tabular-nums text-slate-800">
+                      {job.detection_count}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span className="inline-flex min-w-[2rem] justify-center rounded-lg bg-orange-50 px-2 py-0.5 text-xs font-bold tabular-nums text-orange-700">
+                        {job.potential_count}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span className="inline-flex min-w-[2rem] justify-center rounded-lg bg-amber-50 px-2 py-0.5 text-xs font-bold tabular-nums text-amber-800">
+                        {job.needs_review_count}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <span className="inline-flex min-w-[2rem] justify-center rounded-lg bg-rose-50 px-2 py-0.5 text-xs font-bold tabular-nums text-rose-700">
+                        {job.confirmed_count}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

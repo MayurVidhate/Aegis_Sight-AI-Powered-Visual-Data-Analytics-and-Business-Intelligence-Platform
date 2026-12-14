@@ -1,7 +1,9 @@
+import { CheckCircle2, Clock, ExternalLink, Filter, ShieldAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, mediaSrc } from "../api";
 import { EmptyState, ErrorBanner, LoadingBlock } from "../components/EmptyState";
+import { PageHeader } from "../components/PageHeader";
 import { StatusBadge } from "../components/StatusBadge";
 import type { Violation } from "../types";
 
@@ -37,30 +39,34 @@ export function ViolationsPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs uppercase tracking-[0.25em] text-teal-700">Review</p>
-          <h1 className="mt-1 text-3xl font-semibold text-slate-900">Safety findings</h1>
-          <p className="mt-2 max-w-2xl text-sm text-slate-600">
-            Potential = model saw a person without required PPE. Needs review = the model cannot decide
-            (missing class or no person). Confirmed and cleared are set only by a reviewer.
-          </p>
-        </div>
-        <select
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-          className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
-        >
-          <option value="">All</option>
-          <option value="potential_violation">Potential</option>
-          <option value="needs_review">Needs review</option>
-          <option value="confirmed_violation">Confirmed</option>
-          <option value="cleared">Cleared</option>
-        </select>
-      </header>
+      <PageHeader
+        eyebrow="Review Queue"
+        title="Safety Findings"
+        description="Potential findings indicate missing PPE detected by the model. Uncertain detections route to Needs Review; Confirmed and Cleared are set by human reviewers."
+        actions={
+          <div className="flex items-center gap-2">
+            <span className="hidden items-center gap-1.5 text-xs font-medium text-slate-500 sm:inline-flex">
+              <Filter className="h-3.5 w-3.5" /> Status:
+            </span>
+            <select
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+              className="aegis-select"
+              aria-label="Filter findings by status"
+            >
+              <option value="">All findings</option>
+              <option value="potential_violation">Potential</option>
+              <option value="needs_review">Needs review</option>
+              <option value="confirmed_violation">Confirmed</option>
+              <option value="cleared">Cleared</option>
+            </select>
+          </div>
+        }
+      />
+
       {error ? <ErrorBanner message={error} /> : null}
       {loading ? (
-        <LoadingBlock />
+        <LoadingBlock label="Loading safety findings..." />
       ) : items.length === 0 ? (
         <EmptyState title="No findings in this filter">
           Completed jobs create potential or review items only when rules fire on stored detections.
@@ -68,53 +74,79 @@ export function ViolationsPage() {
       ) : (
         <div className="grid gap-4">
           {items.map((item) => (
-            <article key={item.id} className="grid gap-4 rounded-2xl border border-slate-200 bg-white/70 p-4 lg:grid-cols-[180px_1fr]">
+            <article
+              key={item.id}
+              className="aegis-card-hover grid gap-5 p-5 lg:grid-cols-[210px_1fr]"
+            >
               {item.evidence_url ? (
-                <img src={mediaSrc(item.evidence_url)} alt="" className="h-36 w-full rounded-xl object-cover bg-black/30" />
+                <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-900">
+                  <img
+                    src={mediaSrc(item.evidence_url)}
+                    alt={`Evidence for ${item.rule_name}`}
+                    className="h-44 w-full object-cover"
+                  />
+                </div>
               ) : (
-                <div className="flex h-36 items-center justify-center rounded-xl bg-slate-50 text-xs text-slate-500">
-                  No still
+                <div className="flex h-44 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+                  No still available
                 </div>
               )}
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-medium text-slate-900">{item.rule_name}</h2>
-                  <StatusBadge value={item.status} />
+
+              <div className="flex flex-col justify-between">
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-base font-bold text-slate-900">{item.rule_name}</h2>
+                    <StatusBadge value={item.status} />
+                  </div>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">{item.reason}</p>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                    <span className="rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
+                      {item.original_filename || "Media"}
+                    </span>
+                    <span>Frame {item.frame_index}</span>
+                    <span>·</span>
+                    <span>{new Date(item.created_at).toLocaleString()}</span>
+                    <span>·</span>
+                    <Link
+                      className="inline-flex items-center gap-1 font-semibold text-teal-700 hover:underline"
+                      to={`/history/${item.job_id}`}
+                    >
+                      Open job <ExternalLink className="h-3 w-3" />
+                    </Link>
+                  </div>
+
+                  <textarea
+                    value={notes[item.id] ?? item.notes ?? ""}
+                    onChange={(e) => setNotes((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                    placeholder="Add reviewer notes or corrective context..."
+                    className="aegis-input mt-3 text-xs"
+                    rows={2}
+                  />
                 </div>
-                <p className="mt-2 text-sm text-slate-600">{item.reason}</p>
-                <p className="mt-2 text-xs text-slate-600">
-                  {item.original_filename} | frame {item.frame_index} | {new Date(item.created_at).toLocaleString()} |{" "}
-                  <Link className="text-cyan-700" to={`/history/${item.job_id}`}>
-                    Open job
-                  </Link>
-                </p>
-                <textarea
-                  value={notes[item.id] ?? item.notes ?? ""}
-                  onChange={(e) => setNotes((prev) => ({ ...prev, [item.id]: e.target.value }))}
-                  placeholder="Reviewer notes"
-                  className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
-                  rows={2}
-                />
+
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => review(item.id, "confirmed_violation")}
-                    className="rounded-lg bg-red-100 text-red-700 hover:bg-red-200 px-3 py-1.5 text-xs font-semibold"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
                   >
+                    <ShieldAlert className="h-3.5 w-3.5" />
                     Confirm violation
                   </button>
                   <button
                     type="button"
                     onClick={() => review(item.id, "cleared")}
-                    className="rounded-lg bg-teal-100 text-teal-800 hover:bg-teal-200 px-3 py-1.5 text-xs font-semibold text-teal-900"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
                   >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
                     Clear
                   </button>
                   <button
                     type="button"
                     onClick={() => review(item.id, "needs_review")}
-                    className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
                   >
+                    <Clock className="h-3.5 w-3.5" />
                     Keep in review
                   </button>
                 </div>

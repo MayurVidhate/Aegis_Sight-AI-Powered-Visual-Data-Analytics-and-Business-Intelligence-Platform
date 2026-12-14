@@ -1,6 +1,8 @@
-
+import { Download, FileSpreadsheet, FileText, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { api } from "../api";
+import { ErrorBanner } from "../components/EmptyState";
+import { PageHeader } from "../components/PageHeader";
 
 export function ReportsPage() {
   const [status, setStatus] = useState("");
@@ -24,9 +26,7 @@ export function ReportsPage() {
 
       URL.revokeObjectURL(objectUrl);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Report download failed."
-      );
+      setError(err instanceof Error ? err.message : "Report download failed.");
     } finally {
       setDownloading(null);
     }
@@ -34,26 +34,23 @@ export function ReportsPage() {
 
   return (
     <div className="space-y-6">
-      <header>
-        <p className="text-xs uppercase tracking-[0.25em] text-teal-700">
-          Exports
-        </p>
-        <h1 className="mt-1 text-3xl font-semibold text-slate-900">
-          Reports
-        </h1>
-        <p className="mt-2 max-w-2xl text-sm text-slate-600">
-          CSV and PDF are generated from stored violation records. Empty
-          filters still download a valid file with headers or an empty-state PDF.
-        </p>
-      </header>
+      <PageHeader
+        eyebrow="Compliance Exports"
+        title="Reports"
+        description="CSV and PDF exports are generated directly from stored violation records. Empty filters still download a valid file with headers or an empty-state PDF."
+      />
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <label className="text-sm text-slate-700">
-          Status filter
+      {error ? <ErrorBanner message={error} /> : null}
+
+      <div className="aegis-card p-6">
+        <div className="max-w-sm">
+          <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+            Status Filter
+          </label>
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value)}
-            className="mt-2 block rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+            className="aegis-select mt-2 w-full"
           >
             <option value="">All stored findings</option>
             <option value="potential_violation">Potential</option>
@@ -61,33 +58,71 @@ export function ReportsPage() {
             <option value="confirmed_violation">Confirmed</option>
             <option value="cleared">Cleared</option>
           </select>
-        </label>
-
-        <div className="mt-6 flex flex-wrap gap-3">
-          <button
-            type="button"
-            onClick={() => handleDownload("csv")}
-            disabled={downloading !== null}
-            className="rounded-xl bg-cyan-400 px-4 py-2 text-sm font-semibold text-navy-950 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {downloading === "csv" ? "Downloading CSV..." : "Download CSV"}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleDownload("pdf")}
-            disabled={downloading !== null}
-            className="rounded-xl border border-cyan-200 px-4 py-2 text-sm text-cyan-800 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {downloading === "pdf" ? "Downloading PDF..." : "Download PDF"}
-          </button>
         </div>
 
-        {error && (
-          <p className="mt-4 text-sm text-red-600" role="alert">
-            {error}
-          </p>
-        )}
+        <div className="mt-6 grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col justify-between rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50/80 to-white p-5">
+            <div>
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                <FileSpreadsheet className="h-5 w-5" />
+              </div>
+              <h2 className="mt-3 text-base font-bold text-slate-900">CSV Data Export</h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                Structured spreadsheet export of filtered violation records for BI tools, Excel audits, and
+                external reporting pipelines.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleDownload("csv")}
+              disabled={downloading !== null}
+              className="aegis-btn-primary mt-5 w-full sm:w-auto"
+            >
+              {downloading === "csv" ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Generating CSV...</span>
+                </>
+              ) : (
+                <>
+                  <Download className="h-4 w-4" />
+                  <span>Download CSV</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          <div className="flex flex-col justify-between rounded-2xl border border-violet-200/80 bg-gradient-to-br from-violet-50/80 to-white p-5">
+            <div>
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-100 text-violet-700">
+                <FileText className="h-5 w-5" />
+              </div>
+              <h2 className="mt-3 text-base font-bold text-slate-900">Certified PDF Report</h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                Formatted compliance report ready for safety officer sign-off, regulatory archiving, and
+                executive review.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleDownload("pdf")}
+              disabled={downloading !== null}
+              className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-violet-600/20 transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+            >
+              {downloading === "pdf" ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Generating PDF...</span>
+                </>
+              ) : (
+                <>
+                  <Download className="h-4 w-4" />
+                  <span>Download PDF</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

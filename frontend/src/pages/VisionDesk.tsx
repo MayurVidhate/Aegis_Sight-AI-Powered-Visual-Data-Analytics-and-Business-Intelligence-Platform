@@ -23,7 +23,8 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { api } from "../api";
+import { api, mediaSrc } from "../api";
+import { PageHeader } from "../components/PageHeader";
 import type {
   AgentChatResponse,
   AgentConversation,
@@ -44,7 +45,6 @@ export function VisionDeskPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Active Workflows State
   const [workflowSteps, setWorkflowSteps] = useState<WorkflowStep[]>([
     { name: "visual_inspector", label: "Visual Inspector", status: "idle", message: "YOLO detection engine ready", duration_ms: 0 },
     { name: "document_retriever", label: "Document Retriever", status: "idle", message: "Knowledge Base RAG indexed", duration_ms: 0 },
@@ -53,25 +53,19 @@ export function VisionDeskPage() {
     { name: "supervisor_alert", label: "Supervisor Alert", status: "idle", message: "Email dispatch ready (dev fallback)", duration_ms: 0 },
   ]);
 
-  // Incidents awaiting approval
   const [pendingIncidents, setPendingIncidents] = useState<SafetyIncident[]>([]);
   const [approvingId, setApprovingId] = useState<string | null>(null);
 
-  // Evaluation
   const [evaluation, setEvaluation] = useState<EvaluationSummary | null>(null);
   const [evaluating, setEvaluating] = useState(false);
   const [activeSideTab, setActiveSideTab] = useState<"workflows" | "evaluation" | "history">("workflows");
 
-  // Modal Evidence Viewer
   const [modalImage, setModalImage] = useState<string | null>(null);
-
-  // Citations accordion toggle
   const [expandedCitations, setExpandedCitations] = useState<Record<string, boolean>>({});
 
   const chatEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Suggested questions
   const suggestedQueries = [
     "Why was there a safety violation alert?",
     "Is this worker wearing the required PPE?",
@@ -158,7 +152,6 @@ export function VisionDeskPage() {
     setError(null);
     setLoading(true);
 
-    // Optimistically push user message
     const tempUserMsg: AgentMessage = {
       id: `temp-${Date.now()}`,
       conversation_id: activeConversationId || "",
@@ -175,7 +168,6 @@ export function VisionDeskPage() {
     setMessages((prev) => [...prev, tempUserMsg]);
     setQuery("");
 
-    // Simulate Running state in Active Workflows
     setWorkflowSteps((prev) =>
       prev.map((s) => ({ ...s, status: s.name === "visual_inspector" && !selectedFile ? "skipped" : "running" }))
     );
@@ -190,7 +182,6 @@ export function VisionDeskPage() {
       const res: AgentChatResponse = await api.agent.chat(formData);
       setActiveConversationId(res.conversation_id);
 
-      // Append Agent response
       const agentMsg: AgentMessage = {
         id: res.message_id,
         conversation_id: res.conversation_id,
@@ -229,7 +220,6 @@ export function VisionDeskPage() {
     try {
       await api.agent.approveIncident(incidentId, "approve", "Approved via VisionDesk interface");
       await fetchPendingIncidents();
-      // Update message state if this incident was displayed
       setMessages((prev) =>
         prev.map((m) => {
           if (m.incident && m.incident.id === incidentId) {
@@ -264,43 +254,43 @@ export function VisionDeskPage() {
     switch (status) {
       case "completed":
         return (
-          <span className="flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
             <CheckCircle2 className="h-3 w-3" /> Completed
           </span>
         );
       case "running":
         return (
-          <span className="flex items-center gap-1 rounded-full bg-purple-500/20 px-2 py-0.5 text-[11px] font-semibold text-purple-300 animate-pulse">
+          <span className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700 animate-pulse">
             <Loader2 className="h-3 w-3 animate-spin" /> Running
           </span>
         );
       case "awaiting_approval":
         return (
-          <span className="flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+          <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
             <Clock className="h-3 w-3" /> Awaiting Approval
           </span>
         );
       case "logged_dev":
         return (
-          <span className="flex items-center gap-1 rounded-full bg-indigo-500/15 px-2 py-0.5 text-[11px] font-semibold text-indigo-300">
+          <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
             <Mail className="h-3 w-3" /> Logged (Dev Mode)
           </span>
         );
       case "skipped":
         return (
-          <span className="flex items-center gap-1 rounded-full bg-slate-700/50 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+          <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
             Skipped
           </span>
         );
       case "failed":
         return (
-          <span className="flex items-center gap-1 rounded-full bg-rose-500/15 px-2 py-0.5 text-[11px] font-semibold text-rose-300">
+          <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
             <AlertCircle className="h-3 w-3" /> Failed
           </span>
         );
       default:
         return (
-          <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+          <span className="rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
             Idle
           </span>
         );
@@ -309,83 +299,75 @@ export function VisionDeskPage() {
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200 pb-5">
-        <div className="flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-600 text-slate-900 shadow-lg shadow-purple-500/20">
-            <Bot className="h-6 w-6" />
+      <PageHeader
+        eyebrow="Multimodal RAG Copilot"
+        title="VisionDesk Agent"
+        description="LangGraph-orchestrated visual inspection, safety policy retrieval, and automated incident management."
+        actions={
+          <div className="flex items-center gap-2.5">
+            <span className="hidden rounded-full border border-violet-200 bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-700 sm:inline-flex">
+              Multimodal RAG
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveConversationId(null);
+                setMessages([]);
+                handleClearFile();
+              }}
+              className="aegis-btn-secondary py-2 text-xs"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>New Session</span>
+            </button>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-bold tracking-tight text-slate-900">VisionDesk Agent</h1>
-              <span className="rounded-full bg-purple-500/20 border border-purple-500/30 px-2.5 py-0.5 text-[11px] font-semibold text-purple-300">
-                Milestone 3: Multimodal RAG
-              </span>
-            </div>
-            <p className="text-xs text-slate-600">
-              LangGraph-orchestrated visual inspection, safety policy retrieval, and automated incident management.
-            </p>
-          </div>
-        </div>
+        }
+      />
 
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => {
-              setActiveConversationId(null);
-              setMessages([]);
-              handleClearFile();
-            }}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-          >
-            <RefreshCw className="h-3.5 w-3.5" /> New Session
-          </button>
-        </div>
-      </div>
-
-      {/* Main Grid: Left Chat Area, Right Active Workflows */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Chat Area (7 cols) */}
-        <div className="lg:col-span-8 flex flex-col rounded-2xl border border-slate-200 bg-white shadow-xl overflow-hidden min-h-[720px]">
-          {/* Chat Header Bar */}
-          <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-3.5">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        {/* Left Column: Chat Area */}
+        <div className="aegis-card flex min-h-[680px] flex-col overflow-hidden lg:col-span-8">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50/80 px-5 py-3.5">
             <div className="flex items-center gap-2.5">
               <span className="relative flex h-2.5 w-2.5">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
                 <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
               </span>
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
                 Live Agent Channel
               </span>
               {zone && (
-                <span className="rounded-md bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 text-[10px] font-bold text-cyan-300 uppercase">
+                <span className="rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-bold uppercase text-teal-800">
                   {zone}
                 </span>
               )}
             </div>
-            <div className="text-[11px] text-slate-600">
+            <div className="text-[11px] font-medium text-slate-500">
               YOLOv8n + TF-IDF Policy Engine
             </div>
           </div>
 
-          {/* Messages Stream */}
-          <div className="flex-1 overflow-y-auto p-5 space-y-6 max-h-[580px]">
+          <div className="max-h-[560px] flex-1 space-y-5 overflow-y-auto p-5">
             {messages.length === 0 && (
-              <div className="flex flex-col items-center justify-center py-12 text-center">
-                <div className="h-14 w-14 rounded-2xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 mb-4">
+              <div className="flex flex-col items-center justify-center py-10 text-center">
+                <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-violet-200 bg-violet-50 text-violet-600 shadow-sm">
                   <Sparkles className="h-7 w-7" />
                 </div>
-                <h3 className="text-base font-semibold text-slate-900">How can VisionDesk assist your safety inspection today?</h3>
-                <p className="mt-1 max-w-md text-xs text-slate-600">
-                  Ask policy questions, upload a worker photo for instant PPE verification, or investigate violation alerts.
+                <h3 className="text-base font-bold text-slate-900">
+                  How can VisionDesk assist your safety inspection today?
+                </h3>
+                <p className="mt-1.5 max-w-md text-xs leading-relaxed text-slate-600">
+                  Ask policy questions, upload a worker photo for instant PPE verification, or investigate
+                  violation alerts.
                 </p>
 
-                {/* Suggested Question Chips */}
-                <div className="mt-6 flex flex-wrap justify-center gap-2 max-w-lg">
+                <div className="mt-6 flex max-w-xl flex-wrap justify-center gap-2">
                   {suggestedQueries.map((q, idx) => (
                     <button
                       key={idx}
+                      type="button"
                       onClick={() => handleSubmit(undefined, q)}
-                      className="rounded-xl border border-purple-200 bg-purple-50 px-3 py-1.5 text-xs font-medium text-purple-800 transition hover:bg-purple-100 hover:border-purple-300 text-left"
+                      className="rounded-xl border border-violet-200 bg-violet-50/70 px-3 py-1.5 text-left text-xs font-medium text-violet-800 transition hover:border-violet-300 hover:bg-violet-100"
                     >
                       {q}
                     </button>
@@ -400,70 +382,69 @@ export function VisionDeskPage() {
                 className={`flex gap-3 ${msg.sender === "user" ? "justify-end" : "justify-start"}`}
               >
                 {msg.sender === "agent" && (
-                  <div className="h-8 w-8 shrink-0 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-600 text-slate-900 flex items-center justify-center shadow-md">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500 to-violet-600 text-white shadow-sm">
                     <Bot className="h-4 w-4" />
                   </div>
                 )}
 
                 <div
-                  className={`max-w-[85%] rounded-2xl p-4 text-xs leading-relaxed space-y-3 ${
+                  className={`max-w-[85%] space-y-3 rounded-2xl p-4 text-xs leading-relaxed ${
                     msg.sender === "user"
-                      ? "bg-purple-600 text-slate-900 rounded-tr-none shadow-md"
-                      : "bg-slate-50 border border-slate-200 text-slate-700 rounded-tl-none shadow-sm"
+                      ? "rounded-tr-none bg-violet-600 text-white shadow-sm"
+                      : "rounded-tl-none border border-slate-200/80 bg-slate-50/80 text-slate-800 shadow-sm"
                   }`}
                 >
-                  {/* Attached user image thumbnail */}
                   {msg.image_url && (
-                    <div className="relative rounded-xl overflow-hidden border border-slate-200 max-w-xs mb-2">
-                      <img src={msg.image_url} alt="Uploaded query visual" className="w-full object-cover max-h-48" />
+                    <div className="mb-2 max-w-xs overflow-hidden rounded-xl border border-white/30">
+                      <img src={msg.image_url} alt="Uploaded query visual" className="max-h-48 w-full object-cover" />
                     </div>
                   )}
 
-                  {/* Main text content */}
                   {msg.text === "No supporting information found in the uploaded documents." ? (
                     <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900">
-                      <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                       <div>
-                        <p className="font-semibold text-xs">No Policy Evidence Found</p>
-                        <p className="text-xs text-amber-800 mt-0.5">
+                        <p className="text-xs font-semibold">No Policy Evidence Found</p>
+                        <p className="mt-0.5 text-xs text-amber-800">
                           No supporting information was found in the indexed safety documents for this inquiry.
                         </p>
                       </div>
                     </div>
                   ) : (
-                    <div className="whitespace-pre-line font-sans text-sm">
-                      {msg.text}
-                    </div>
+                    <div className="whitespace-pre-line font-sans text-sm leading-relaxed">{msg.text}</div>
                   )}
 
-                  {/* Visual Evidence Card (if generated) */}
                   {msg.evidence_url && (
-                    <div className="mt-3 rounded-xl border border-cyan-500/30 bg-cyan-950/20 p-3 space-y-2">
+                    <div className="mt-3 space-y-2.5 rounded-xl border border-sky-200 bg-sky-50/70 p-3">
                       <div className="flex items-center justify-between">
-                        <span className="flex items-center gap-1.5 text-[11px] font-bold text-cyan-300">
+                        <span className="flex items-center gap-1.5 text-[11px] font-bold text-sky-800">
                           <Eye className="h-3.5 w-3.5" /> Annotated Detection Evidence
                         </span>
                         <button
-                          onClick={() => setModalImage(msg.evidence_url)}
-                          className="flex items-center gap-1 text-[10px] text-cyan-400 hover:text-cyan-200"
+                          type="button"
+                          onClick={() => setModalImage(mediaSrc(msg.evidence_url))}
+                          className="flex items-center gap-1 rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold text-sky-700 ring-1 ring-sky-200 hover:bg-sky-100"
                         >
                           <Maximize2 className="h-3 w-3" /> Expand
                         </button>
                       </div>
                       <div
-                        onClick={() => setModalImage(msg.evidence_url)}
-                        className="cursor-pointer rounded-lg overflow-hidden border border-cyan-500/20 max-h-48 bg-black/40 flex items-center justify-center"
+                        onClick={() => setModalImage(mediaSrc(msg.evidence_url))}
+                        className="flex max-h-48 cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-sky-200 bg-slate-900"
                       >
-                        <img src={msg.evidence_url} alt="YOLO Annotated Evidence" className="w-full object-contain" />
+                        <img
+                          src={mediaSrc(msg.evidence_url)}
+                          alt="YOLO Annotated Evidence"
+                          className="w-full object-contain"
+                        />
                       </div>
 
-                      {/* PPE Detection Badges */}
                       {msg.visual_findings && (
                         <div className="flex flex-wrap gap-1.5 pt-1">
                           {msg.visual_findings.detected_ppe.map((item) => (
                             <span
                               key={item}
-                              className="rounded-md bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-semibold text-emerald-300"
+                              className="rounded-md border border-emerald-200 bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800"
                             >
                               ✓ {item}
                             </span>
@@ -471,7 +452,7 @@ export function VisionDeskPage() {
                           {msg.visual_findings.missing_ppe.map((item) => (
                             <span
                               key={item}
-                              className="rounded-md bg-rose-500/20 border border-rose-500/40 px-2 py-0.5 text-[10px] font-bold text-rose-300"
+                              className="rounded-md border border-rose-200 bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-800"
                             >
                               ✕ Missing {item}
                             </span>
@@ -481,10 +462,9 @@ export function VisionDeskPage() {
                     </div>
                   )}
 
-                  {/* Document Policy Citations */}
                   {msg.citations && msg.citations.length > 0 && (
-                    <div className="mt-3 space-y-1.5 pt-2 border-t border-slate-200">
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-purple-700 flex items-center gap-1">
+                    <div className="mt-3 space-y-1.5 border-t border-slate-200/80 pt-2.5">
+                      <p className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-violet-700">
                         <FileText className="h-3 w-3" /> Grounded Policy Citations ({msg.citations.length})
                       </p>
                       <div className="space-y-1.5">
@@ -494,34 +474,34 @@ export function VisionDeskPage() {
                           return (
                             <div
                               key={i}
-                              className="rounded-xl border border-slate-200 bg-white/[0.03] p-2.5 transition"
+                              className="rounded-xl border border-slate-200 bg-white p-2.5 transition"
                             >
                               <div
                                 onClick={() => toggleCitation(key)}
-                                className="flex items-center justify-between cursor-pointer"
+                                className="flex cursor-pointer items-center justify-between gap-2"
                               >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <FileCheck className="h-3.5 w-3.5 text-purple-400 shrink-0" />
-                                  <span className="truncate font-semibold text-slate-700 text-xs">
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <FileCheck className="h-3.5 w-3.5 shrink-0 text-violet-600" />
+                                  <span className="truncate text-xs font-semibold text-slate-800">
                                     {c.document_name}
                                   </span>
-                                  <span className="rounded bg-purple-500/20 px-1.5 py-0.2 text-[10px] font-bold text-purple-300">
+                                  <span className="shrink-0 rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-bold text-violet-800">
                                     Page {c.page_number}
                                   </span>
                                 </div>
-                                <div className="flex items-center gap-1.5">
-                                  <span className="text-[10px] text-slate-600">
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                  <span className="text-[10px] font-medium text-slate-500">
                                     Score: {Math.round(c.relevance_score * 100)}%
                                   </span>
                                   {isExpanded ? (
-                                    <ChevronUp className="h-3.5 w-3.5 text-slate-600" />
+                                    <ChevronUp className="h-3.5 w-3.5 text-slate-500" />
                                   ) : (
-                                    <ChevronDown className="h-3.5 w-3.5 text-slate-600" />
+                                    <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
                                   )}
                                 </div>
                               </div>
                               {isExpanded && (
-                                <p className="mt-2 text-[11px] italic text-slate-600 border-l-2 border-purple-500/50 pl-2 leading-relaxed bg-black/20 p-2 rounded">
+                                <p className="mt-2 rounded-lg border-l-2 border-violet-400 bg-slate-50 p-2.5 text-[11px] italic leading-relaxed text-slate-700">
                                   "{c.passage}"
                                 </p>
                               )}
@@ -532,36 +512,35 @@ export function VisionDeskPage() {
                     </div>
                   )}
 
-                  {/* Incident Action Box (if generated) */}
                   {msg.incident && (
-                    <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-950/20 p-3 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="flex items-center gap-1.5 text-xs font-bold text-amber-800">
-                          <AlertTriangle className="h-3.5 w-3.5" /> Incident Record: {msg.incident.id}
+                    <div className="mt-3 space-y-2 rounded-xl border border-amber-200 bg-amber-50/80 p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
+                          <AlertTriangle className="h-3.5 w-3.5 text-amber-600" /> Incident Record:{" "}
+                          {msg.incident.id}
                         </span>
                         <span
-                          className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${
                             msg.incident.status === "logged"
-                              ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
-                              : "bg-amber-500/20 text-amber-800 border border-amber-500/30"
+                              ? "border-emerald-200 bg-emerald-100 text-emerald-800"
+                              : "border-amber-200 bg-amber-100 text-amber-800"
                           }`}
                         >
                           {msg.incident.status.replace("_", " ")}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-600 font-medium">
-                        {msg.incident.title}
-                      </p>
+                      <p className="text-[11px] font-medium text-slate-700">{msg.incident.title}</p>
 
                       {msg.incident.status === "awaiting_approval" && (
-                        <div className="pt-2 flex items-center justify-between border-t border-amber-500/20">
+                        <div className="flex items-center justify-between border-t border-amber-200/80 pt-2">
                           <span className="text-[10px] text-slate-600">
                             Assigned: {msg.incident.assigned_supervisor}
                           </span>
                           <button
+                            type="button"
                             onClick={() => handleApproveIncident(msg.incident!.id)}
                             disabled={approvingId === msg.incident.id}
-                            className="flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-bold text-black transition hover:bg-amber-400 disabled:opacity-50"
+                            className="flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-bold text-white transition hover:bg-amber-600 disabled:opacity-50"
                           >
                             {approvingId === msg.incident.id ? (
                               <Loader2 className="h-3 w-3 animate-spin" />
@@ -577,7 +556,7 @@ export function VisionDeskPage() {
                 </div>
 
                 {msg.sender === "user" && (
-                  <div className="h-8 w-8 shrink-0 rounded-xl bg-purple-700 text-slate-900 flex items-center justify-center shadow-md font-bold text-xs">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-violet-700 text-[10px] font-bold text-white shadow-sm">
                     YOU
                   </div>
                 )}
@@ -585,12 +564,12 @@ export function VisionDeskPage() {
             ))}
 
             {loading && (
-              <div className="flex gap-3 items-center">
-                <div className="h-8 w-8 rounded-xl bg-purple-600/30 text-purple-300 flex items-center justify-center animate-pulse">
+              <div className="flex items-center gap-3">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-violet-100 text-violet-700 animate-pulse">
                   <Bot className="h-4 w-4" />
                 </div>
-                <div className="rounded-2xl rounded-tl-none bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-600 flex items-center gap-2">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-purple-400" />
+                <div className="flex items-center gap-2 rounded-2xl rounded-tl-none border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-violet-600" />
                   <span>VisionDesk Agent is analyzing image and cross-referencing safety policies...</span>
                 </div>
               </div>
@@ -598,39 +577,41 @@ export function VisionDeskPage() {
             <div ref={chatEndRef} />
           </div>
 
-          {/* Error Banner */}
           {error && (
-            <div className="mx-5 mb-3 flex items-center justify-between rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+            <div className="mx-5 mb-3 flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
               <span className="flex items-center gap-1.5">
-                <AlertCircle className="h-4 w-4" /> {error}
+                <AlertCircle className="h-4 w-4 text-rose-600" /> {error}
               </span>
-              <button onClick={() => setError(null)}>
+              <button type="button" onClick={() => setError(null)} className="text-rose-600 hover:text-rose-800">
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
           )}
 
-          {/* Attached Image Preview bar */}
           {previewUrl && (
-            <div className="mx-5 mb-2 flex items-center justify-between rounded-xl border border-purple-500/30 bg-purple-950/20 px-3 py-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <img src={previewUrl} alt="Preview" className="h-10 w-10 rounded-lg object-cover border border-purple-500/40" />
+            <div className="mx-5 mb-2 flex items-center justify-between rounded-xl border border-violet-200 bg-violet-50/70 px-3 py-2">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <img
+                  src={previewUrl}
+                  alt="Preview"
+                  className="h-10 w-10 rounded-lg border border-violet-200 object-cover"
+                />
                 <div className="min-w-0 text-xs">
-                  <p className="font-semibold text-slate-900 truncate">{selectedFile?.name}</p>
-                  <p className="text-[10px] text-slate-600">Attached for YOLO inspection</p>
+                  <p className="truncate font-semibold text-slate-900">{selectedFile?.name}</p>
+                  <p className="text-[10px] text-slate-500">Attached for YOLO inspection</p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={handleClearFile}
-                className="rounded-lg p-1 text-slate-600 hover:bg-rose-500/20 hover:text-rose-300 transition"
+                className="rounded-lg p-1 text-slate-500 transition hover:bg-rose-100 hover:text-rose-700"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
             </div>
           )}
 
-          {/* Chat Input Box */}
-          <div className="border-t border-slate-200 bg-slate-50 p-4">
+          <div className="border-t border-slate-200/80 bg-slate-50/80 p-4">
             <form onSubmit={handleSubmit} className="space-y-3">
               <div className="flex items-center gap-2">
                 <input
@@ -638,7 +619,7 @@ export function VisionDeskPage() {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Ask a workplace safety question, or upload an image for PPE compliance..."
-                  className="flex-1 rounded-xl border border-slate-200 bg-white/[0.03] px-4 py-2.5 text-xs text-slate-900 placeholder-slate-500 focus:border-purple-500 focus:outline-none focus:ring-1 focus:ring-purple-500 transition"
+                  className="aegis-input py-2.5 text-xs"
                 />
 
                 <input
@@ -655,8 +636,8 @@ export function VisionDeskPage() {
                   title="Upload worker image for YOLO inspection"
                   className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition ${
                     selectedFile
-                      ? "border-purple-500 bg-purple-500/20 text-purple-300"
-                      : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                      ? "border-violet-400 bg-violet-100 text-violet-700"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                   }`}
                 >
                   <ImageIcon className="h-4 w-4" />
@@ -665,19 +646,18 @@ export function VisionDeskPage() {
                 <button
                   type="submit"
                   disabled={loading || (!query.trim() && !selectedFile)}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-600 text-slate-900 font-bold transition hover:opacity-95 disabled:opacity-40"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-600 text-white shadow-sm transition hover:bg-violet-700 disabled:opacity-40"
                 >
                   <Send className="h-4 w-4" />
                 </button>
               </div>
 
-              {/* Zone context selection dropdown */}
-              <div className="flex items-center gap-2 text-[11px] text-slate-600">
-                <span>Facility Zone Context:</span>
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
+                <span className="font-semibold">Facility Zone Context:</span>
                 <select
                   value={zone}
                   onChange={(e) => setZone(e.target.value)}
-                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-slate-700 focus:border-purple-500 focus:outline-none"
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-slate-700 focus:border-violet-500 focus:outline-none"
                 >
                   <option value="">Auto-Detect from Query</option>
                   <option value="Zone A">Zone A (Construction / General High-Risk)</option>
@@ -690,73 +670,72 @@ export function VisionDeskPage() {
           </div>
         </div>
 
-        {/* Right Column: Active Workflows & Assistant Controls (4 cols) */}
-        <div className="lg:col-span-4 space-y-6">
-          {/* Side Tabs Selector */}
-          <div className="flex rounded-xl border border-slate-200 bg-white p-1 text-xs">
+        {/* Right Column: Active Workflows & Assistant Controls */}
+        <div className="space-y-5 lg:col-span-4">
+          <div className="flex rounded-2xl border border-slate-200 bg-white p-1.5 text-xs shadow-sm">
             <button
+              type="button"
               onClick={() => setActiveSideTab("workflows")}
-              className={`flex-1 rounded-lg py-1.5 font-semibold transition ${
+              className={`flex-1 rounded-xl py-2 font-semibold transition ${
                 activeSideTab === "workflows"
-                  ? "bg-purple-600 text-slate-900 shadow"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-violet-600 text-white shadow-sm"
+                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
               }`}
             >
               Workflows
             </button>
             <button
+              type="button"
               onClick={() => setActiveSideTab("evaluation")}
-              className={`flex-1 rounded-lg py-1.5 font-semibold transition ${
+              className={`flex-1 rounded-xl py-2 font-semibold transition ${
                 activeSideTab === "evaluation"
-                  ? "bg-purple-600 text-slate-900 shadow"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-violet-600 text-white shadow-sm"
+                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
               }`}
             >
               Evaluation
             </button>
             <button
+              type="button"
               onClick={() => setActiveSideTab("history")}
-              className={`flex-1 rounded-lg py-1.5 font-semibold transition ${
+              className={`flex-1 rounded-xl py-2 font-semibold transition ${
                 activeSideTab === "history"
-                  ? "bg-purple-600 text-slate-900 shadow"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-violet-600 text-white shadow-sm"
+                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
               }`}
             >
               Sessions
             </button>
           </div>
 
-          {/* TAB 1: ACTIVE WORKFLOWS PANEL */}
           {activeSideTab === "workflows" && (
             <div className="space-y-4">
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
-                <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
+              <div className="aegis-card space-y-3 p-4">
+                <div className="flex items-center justify-between border-b border-slate-200/80 pb-2.5">
                   <div className="flex items-center gap-2">
-                    <Zap className="h-4 w-4 text-purple-400" />
+                    <Zap className="h-4 w-4 text-violet-600" />
                     <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900">
                       LangGraph Agents
                     </h2>
                   </div>
-                  <span className="text-[10px] text-slate-600">{workflowSteps.length} Active Nodes</span>
+                  <span className="text-[11px] font-medium text-slate-500">
+                    {workflowSteps.length} Active Nodes
+                  </span>
                 </div>
 
                 <div className="space-y-2">
                   {workflowSteps.map((step, idx) => (
                     <div
                       key={idx}
-                      className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1 transition hover:border-slate-300"
+                      className="space-y-1 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 transition hover:border-slate-300"
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-slate-900">
-                          {step.label}
-                        </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-slate-900">{step.label}</span>
                         {getStepStatusBadge(step.status)}
                       </div>
-                      <p className="text-[10px] text-slate-600 truncate">
-                        {step.message || "Ready"}
-                      </p>
+                      <p className="truncate text-[11px] text-slate-600">{step.message || "Ready"}</p>
                       {step.duration_ms > 0 && (
-                        <p className="text-[9px] text-purple-400/80">
+                        <p className="text-[10px] font-medium text-violet-700">
                           Execution: {step.duration_ms} ms
                         </p>
                       )}
@@ -765,16 +744,15 @@ export function VisionDeskPage() {
                 </div>
               </div>
 
-              {/* Incidents Awaiting Approval Box */}
               {pendingIncidents.length > 0 && (
-                <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 space-y-3 shadow-sm">
-                  <div className="flex items-center gap-2 text-amber-800">
-                    <ShieldAlert className="h-4 w-4" />
+                <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 shadow-card">
+                  <div className="flex items-center gap-2 text-amber-900">
+                    <ShieldAlert className="h-4 w-4 text-amber-600" />
                     <h3 className="text-xs font-bold uppercase tracking-wider">
                       Human Review Required ({pendingIncidents.length})
                     </h3>
                   </div>
-                  <p className="text-[11px] text-slate-600">
+                  <p className="text-[11px] text-slate-700">
                     AI generated potential incidents requiring supervisor sign-off before official logging.
                   </p>
 
@@ -782,25 +760,24 @@ export function VisionDeskPage() {
                     {pendingIncidents.map((inc) => (
                       <div
                         key={inc.id}
-                        className="rounded-xl border border-amber-200 bg-white p-3 space-y-2 text-xs"
+                        className="space-y-2 rounded-xl border border-amber-200 bg-white p-3 text-xs"
                       >
                         <div className="flex items-center justify-between">
                           <span className="font-bold text-slate-900">{inc.id}</span>
-                          <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-300 uppercase">
+                          <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-rose-800">
                             {inc.severity}
                           </span>
                         </div>
-                        <p className="text-[11px] text-slate-600 leading-tight">
-                          {inc.title}
-                        </p>
+                        <p className="text-[11px] leading-tight text-slate-700">{inc.title}</p>
                         <div className="flex items-center justify-between pt-1">
-                          <span className="text-[10px] text-slate-600">
+                          <span className="text-[10px] text-slate-500">
                             Ref: {inc.source_document ? `${inc.source_document} (p.${inc.page_number})` : "General"}
                           </span>
                           <button
+                            type="button"
                             onClick={() => handleApproveIncident(inc.id)}
                             disabled={approvingId === inc.id}
-                            className="rounded-lg bg-amber-500 px-2 py-1 text-[11px] font-bold text-black hover:bg-amber-400 transition flex items-center gap-1 disabled:opacity-50"
+                            className="flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-amber-600 disabled:opacity-50"
                           >
                             {approvingId === inc.id ? (
                               <Loader2 className="h-3 w-3 animate-spin" />
@@ -818,20 +795,20 @@ export function VisionDeskPage() {
             </div>
           )}
 
-          {/* TAB 2: MULTIMODAL RAG EVALUATION PANEL */}
           {activeSideTab === "evaluation" && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
+            <div className="aegis-card space-y-4 p-4">
+              <div className="flex items-center justify-between border-b border-slate-200/80 pb-2.5">
                 <div className="flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-cyan-400" />
+                  <ShieldCheck className="h-4 w-4 text-teal-600" />
                   <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900">
                     Empirical Evaluation
                   </h2>
                 </div>
                 <button
+                  type="button"
                   onClick={handleRunEvaluation}
                   disabled={evaluating}
-                  className="flex items-center gap-1 rounded-lg bg-cyan-500/20 border border-cyan-500/30 px-2.5 py-1 text-[11px] font-bold text-cyan-300 hover:bg-cyan-500/30 transition disabled:opacity-50"
+                  className="flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-bold text-teal-800 transition hover:bg-teal-100 disabled:opacity-50"
                 >
                   {evaluating ? (
                     <Loader2 className="h-3 w-3 animate-spin" />
@@ -845,42 +822,54 @@ export function VisionDeskPage() {
               {evaluation ? (
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-2 text-center">
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
-                      <p className="text-[10px] uppercase tracking-wider text-slate-600">Recall@3</p>
-                      <p className="text-lg font-bold text-cyan-300">
+                    <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-2.5">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-sky-700">Recall@3</p>
+                      <p className="text-lg font-bold text-sky-900">
                         {Math.round(evaluation.mean_recall_at_k * 100)}%
                       </p>
                     </div>
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
-                      <p className="text-[10px] uppercase tracking-wider text-slate-600">Precision@3</p>
-                      <p className="text-lg font-bold text-purple-300">
+                    <div className="rounded-xl border border-violet-200 bg-violet-50/70 p-2.5">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-violet-700">
+                        Precision@3
+                      </p>
+                      <p className="text-lg font-bold text-violet-900">
                         {Math.round(evaluation.mean_precision_at_k * 100)}%
                       </p>
                     </div>
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
-                      <p className="text-[10px] uppercase tracking-wider text-slate-600">Hit Rate@3</p>
-                      <p className="text-lg font-bold text-emerald-700">
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-2.5">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700">
+                        Hit Rate@3
+                      </p>
+                      <p className="text-lg font-bold text-emerald-900">
                         {Math.round(evaluation.mean_hit_rate_at_k * 100)}%
                       </p>
                     </div>
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
-                      <p className="text-[10px] uppercase tracking-wider text-slate-600">Mean RR (MRR)</p>
-                      <p className="text-lg font-bold text-emerald-300">
+                    <div className="rounded-xl border border-teal-200 bg-teal-50/70 p-2.5">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-teal-700">
+                        Mean RR (MRR)
+                      </p>
+                      <p className="text-lg font-bold text-teal-900">
                         {evaluation.mean_reciprocal_rank.toFixed(2)}
                       </p>
                     </div>
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
-                      <p className="text-[10px] uppercase tracking-wider text-slate-600">Grounding Score</p>
-                      <p className="text-lg font-bold text-amber-800">
+                    <div className="col-span-2 rounded-xl border border-amber-200 bg-amber-50/70 p-2.5">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-800">
+                        Grounding Score
+                      </p>
+                      <p className="text-lg font-bold text-amber-900">
                         {Math.round(evaluation.mean_grounding_score * 100)}%
                       </p>
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs space-y-1">
+                  <div className="space-y-1.5 rounded-xl border border-slate-200/80 bg-slate-50/80 p-3 text-xs">
                     <div className="flex justify-between text-slate-600">
                       <span>Visual Accuracy:</span>
-                      <span className="font-bold text-amber-700">Not measured</span>
+                      <span className="font-bold text-amber-700">
+                        {evaluation.mean_visual_accuracy !== null
+                          ? `${Math.round(evaluation.mean_visual_accuracy * 100)}%`
+                          : "Not measured"}
+                      </span>
                     </div>
                     <div className="flex justify-between text-slate-600">
                       <span>Benchmark Questions:</span>
@@ -888,26 +877,27 @@ export function VisionDeskPage() {
                     </div>
                     <div className="flex justify-between text-slate-600">
                       <span>Run ID:</span>
-                      <span className="font-mono text-[10px] text-purple-300">{evaluation.evaluation_run_id}</span>
+                      <span className="font-mono text-[10px] font-semibold text-violet-700">
+                        {evaluation.evaluation_run_id}
+                      </span>
                     </div>
                   </div>
 
-                  {/* Benchmark Queries Breakdown */}
                   <div className="space-y-1.5">
-                    <p className="text-[10px] uppercase tracking-wider font-bold text-slate-600">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                       Test Suite Breakdown:
                     </p>
-                    <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
+                    <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
                       {evaluation.queries.map((q, idx) => (
                         <div
                           key={idx}
-                          className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-[10px] space-y-0.5"
+                          className="space-y-0.5 rounded-lg border border-slate-200/80 bg-slate-50/70 p-2 text-[10px]"
                         >
-                          <p className="font-semibold text-slate-700 truncate">{q.question}</p>
+                          <p className="truncate font-semibold text-slate-800">{q.question}</p>
                           <div className="flex justify-between text-slate-600">
                             <span>Expected: p.{q.expected_page}</span>
                             <span>Retrieved: p.{q.retrieved_page ?? "N/A"}</span>
-                            <span className={q.recall_at_k > 0 ? "text-emerald-400 font-bold" : "text-rose-400 font-bold"}>
+                            <span className={q.recall_at_k > 0 ? "font-bold text-emerald-700" : "font-bold text-rose-700"}>
                               {q.recall_at_k > 0 ? "PASS" : "FAIL"}
                             </span>
                           </div>
@@ -920,9 +910,10 @@ export function VisionDeskPage() {
                 <div className="py-8 text-center text-xs text-slate-600">
                   <p>No evaluation run yet.</p>
                   <button
+                    type="button"
                     onClick={handleRunEvaluation}
                     disabled={evaluating}
-                    className="mt-3 rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-bold text-slate-900"
+                    className="mt-3 rounded-xl bg-violet-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-violet-700"
                   >
                     Run Evaluation
                   </button>
@@ -931,33 +922,33 @@ export function VisionDeskPage() {
             </div>
           )}
 
-          {/* TAB 3: CONVERSATION SESSIONS */}
           {activeSideTab === "history" && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
+            <div className="aegis-card space-y-3 p-4">
+              <div className="flex items-center justify-between border-b border-slate-200/80 pb-2.5">
                 <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900">
                   Previous Sessions
                 </h2>
-                <span className="text-[10px] text-slate-600">{conversations.length} saved</span>
+                <span className="text-[11px] font-medium text-slate-500">{conversations.length} saved</span>
               </div>
 
               {conversations.length === 0 ? (
-                <p className="py-6 text-center text-xs text-slate-600">No previous sessions.</p>
+                <p className="py-6 text-center text-xs text-slate-500">No previous sessions.</p>
               ) : (
-                <div className="space-y-1.5 max-h-72 overflow-y-auto">
+                <div className="max-h-72 space-y-1.5 overflow-y-auto">
                   {conversations.map((c) => (
                     <button
                       key={c.id}
+                      type="button"
                       onClick={() => handleSelectConversation(c.id)}
-                      className={`w-full rounded-xl p-2.5 text-left text-xs transition border ${
+                      className={`w-full rounded-xl border p-2.5 text-left text-xs transition ${
                         activeConversationId === c.id
-                          ? "border-purple-500/50 bg-purple-500/10 text-slate-900 font-semibold"
-                          : "border-transparent bg-white/[0.02] text-slate-600 hover:bg-white/[0.06]"
+                          ? "border-violet-300 bg-violet-50 font-semibold text-violet-950"
+                          : "border-transparent bg-slate-50/70 text-slate-700 hover:bg-slate-100"
                       }`}
                     >
                       <p className="truncate">{c.title || "Safety Inspection"}</p>
-                      <p className="text-[10px] text-slate-600 mt-0.5">
-                        {c.message_count} messages • {new Date(c.updated_at).toLocaleDateString()}
+                      <p className="mt-0.5 text-[10px] text-slate-500">
+                        {c.message_count} messages · {new Date(c.updated_at).toLocaleDateString()}
                       </p>
                     </button>
                   ))}
@@ -971,20 +962,25 @@ export function VisionDeskPage() {
       {/* Modal Evidence Viewer */}
       {modalImage && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
           onClick={() => setModalImage(null)}
         >
           <div
-            className="relative max-w-4xl max-h-[90vh] rounded-2xl overflow-hidden border border-slate-200 bg-slate-900 p-2 shadow-2xl"
+            className="relative max-h-[90vh] max-w-4xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <button
+              type="button"
               onClick={() => setModalImage(null)}
-              className="absolute top-4 right-4 z-10 rounded-full bg-black/60 p-2 text-slate-900 hover:bg-black transition"
+              className="absolute right-4 top-4 z-10 rounded-full bg-white/90 p-2 text-slate-800 shadow-md transition hover:bg-white"
             >
               <X className="h-5 w-5" />
             </button>
-            <img src={modalImage} alt="Expanded Evidence" className="max-h-[85vh] w-full object-contain rounded-xl" />
+            <img
+              src={modalImage}
+              alt="Expanded Evidence"
+              className="max-h-[85vh] w-full rounded-xl bg-slate-900 object-contain"
+            />
           </div>
         </div>
       )}
