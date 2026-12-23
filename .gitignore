@@ -16,6 +16,11 @@ frontend/dist/
 # App data
 backend/data/
 *.db
+*.db-shm
+*.db-wal
+*.db.bak*
+*.sqlite
+*.sqlite3
 
 # Models (large binary weights)
 backend/models/*.pt

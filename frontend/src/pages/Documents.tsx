@@ -20,10 +20,14 @@ import { EmptyState, ErrorBanner } from "../components/EmptyState";
 import { PageHeader } from "../components/PageHeader";
 import { TableSkeleton } from "../components/Skeleton";
 import { StatCard } from "../components/StatCard";
+import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import type { DocumentPreview, ExtractedSafetyItem, SafetyDocument } from "../types";
 
 export function DocumentsPage() {
+  const { hasPermission } = useAuth();
+  const canUpload = hasPermission("documents:upload");
+  const canDelete = hasPermission("documents:delete");
   const toast = useToast();
   const [documents, setDocuments] = useState<SafetyDocument[]>([]);
   const [loading, setLoading] = useState(true);
@@ -283,34 +287,36 @@ export function DocumentsPage() {
         title="Document Library"
         description="Upload site protocols, OSHA manuals, and safety checklists for automated intelligence extraction."
         actions={
-          <div>
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={(e) => handleFileUpload(e.target.files)}
-              multiple
-              accept=".pdf,.docx,.txt,.csv"
-              className="hidden"
-            />
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploading}
-              className="aegis-btn-primary"
-            >
-              {uploading ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Uploading & Parsing...</span>
-                </>
-              ) : (
-                <>
-                  <Upload className="h-4 w-4" />
-                  <span>Upload Documents</span>
-                </>
-              )}
-            </button>
-          </div>
+          canUpload ? (
+            <div>
+              <input
+                type="file"
+                ref={fileInputRef}
+                onChange={(e) => handleFileUpload(e.target.files)}
+                multiple
+                accept=".pdf,.docx,.txt,.csv"
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploading}
+                className="aegis-btn-primary"
+              >
+                {uploading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Uploading & Parsing...</span>
+                  </>
+                ) : (
+                  <>
+                    <Upload className="h-4 w-4" />
+                    <span>Upload Documents</span>
+                  </>
+                )}
+              </button>
+            </div>
+          ) : undefined
         }
       />
 
@@ -353,27 +359,29 @@ export function DocumentsPage() {
       </div>
 
       {/* Drag & Drop Area */}
-      <button
-        type="button"
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          e.preventDefault();
-          handleFileUpload(e.dataTransfer.files);
-        }}
-        onClick={() => fileInputRef.current?.click()}
-        disabled={uploading}
-        className="aegis-focus-ring group flex w-full cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-white p-5 text-center shadow-card transition-all duration-200 hover:border-teal-400 hover:bg-teal-50/30 active:scale-[0.995] disabled:pointer-events-none disabled:opacity-60 sm:p-8"
-      >
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-teal-700 ring-1 ring-teal-200/70 transition-transform duration-200 group-hover:scale-105 group-hover:bg-teal-100">
-          <Upload className="h-6 w-6" aria-hidden="true" />
-        </div>
-        <h3 className="mt-3 text-sm font-bold text-slate-900">
-          Drop safety manuals, SOPs, or inspection checklists here
-        </h3>
-        <p className="mt-1 text-xs text-slate-600">
-          Supports PDF, DOCX, TXT, and CSV up to 25MB · Automated chunking and deduplication
-        </p>
-      </button>
+      {canUpload ? (
+        <button
+          type="button"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            handleFileUpload(e.dataTransfer.files);
+          }}
+          onClick={() => fileInputRef.current?.click()}
+          disabled={uploading}
+          className="aegis-focus-ring group flex w-full cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-white p-5 text-center shadow-card transition-all duration-200 hover:border-teal-400 hover:bg-teal-50/30 active:scale-[0.995] disabled:pointer-events-none disabled:opacity-60 sm:p-8"
+        >
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-teal-700 ring-1 ring-teal-200/70 transition-transform duration-200 group-hover:scale-105 group-hover:bg-teal-100">
+            <Upload className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <h3 className="mt-3 text-sm font-bold text-slate-900">
+            Drop safety manuals, SOPs, or inspection checklists here
+          </h3>
+          <p className="mt-1 text-xs text-slate-600">
+            Supports PDF, DOCX, TXT, and CSV up to 25MB · Automated chunking and deduplication
+          </p>
+        </button>
+      ) : null}
 
       {/* Filter and Search Bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -491,26 +499,30 @@ export function DocumentsPage() {
                     <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Rules</span>
                   </button>
-                  <button
-                    type="button"
-                    disabled={reprocessingId === doc.id}
-                    onClick={() => handleReprocess(doc.id)}
-                    aria-label={`Reprocess ${doc.original_filename}`}
-                    className="aegis-focus-ring inline-flex min-h-[36px] items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-slate-600 transition hover:border-teal-200 hover:bg-teal-50 hover:text-teal-700 disabled:opacity-50"
-                  >
-                    <RefreshCw
-                      className={`h-3.5 w-3.5 ${reprocessingId === doc.id ? "animate-spin text-teal-600" : ""}`}
-                      aria-hidden="true"
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTarget({ id: doc.id, name: doc.original_filename })}
-                    aria-label={`Delete ${doc.original_filename}`}
-                    className="aegis-focus-ring ml-auto inline-flex min-h-[36px] items-center justify-center rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-rose-700 transition hover:bg-rose-100"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
+                  {canUpload ? (
+                    <button
+                      type="button"
+                      disabled={reprocessingId === doc.id}
+                      onClick={() => handleReprocess(doc.id)}
+                      aria-label={`Reprocess ${doc.original_filename}`}
+                      className="aegis-focus-ring inline-flex min-h-[36px] items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-slate-600 transition hover:border-teal-200 hover:bg-teal-50 hover:text-teal-700 disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 ${reprocessingId === doc.id ? "animate-spin text-teal-600" : ""}`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  ) : null}
+                  {canDelete ? (
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget({ id: doc.id, name: doc.original_filename })}
+                      aria-label={`Delete ${doc.original_filename}`}
+                      className="aegis-focus-ring ml-auto inline-flex min-h-[36px] items-center justify-center rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-rose-700 transition hover:bg-rose-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  ) : null}
                 </div>
               </div>
             ))}
@@ -591,28 +603,32 @@ export function DocumentsPage() {
                         >
                           <ShieldAlert className="h-4 w-4" aria-hidden="true" />
                         </button>
-                        <button
-                          type="button"
-                          disabled={reprocessingId === doc.id}
-                          onClick={() => handleReprocess(doc.id)}
-                          className="aegis-focus-ring rounded-lg p-1.5 text-slate-500 transition-all duration-150 hover:bg-teal-50 hover:text-teal-700 active:scale-95 disabled:opacity-50"
-                          title="Re-run extraction pipeline"
-                          aria-label={`Reprocess ${doc.original_filename}`}
-                        >
-                          <RefreshCw
-                            className={`h-4 w-4 ${reprocessingId === doc.id ? "animate-spin text-teal-600" : ""}`}
-                            aria-hidden="true"
-                          />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteTarget({ id: doc.id, name: doc.original_filename })}
-                          className="aegis-focus-ring rounded-lg p-1.5 text-slate-500 transition hover:bg-rose-50 hover:text-rose-700"
-                          title="Delete document"
-                          aria-label={`Delete ${doc.original_filename}`}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        {canUpload ? (
+                          <button
+                            type="button"
+                            disabled={reprocessingId === doc.id}
+                            onClick={() => handleReprocess(doc.id)}
+                            className="aegis-focus-ring rounded-lg p-1.5 text-slate-500 transition-all duration-150 hover:bg-teal-50 hover:text-teal-700 active:scale-95 disabled:opacity-50"
+                            title="Re-run extraction pipeline"
+                            aria-label={`Reprocess ${doc.original_filename}`}
+                          >
+                            <RefreshCw
+                              className={`h-4 w-4 ${reprocessingId === doc.id ? "animate-spin text-teal-600" : ""}`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        ) : null}
+                        {canDelete ? (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget({ id: doc.id, name: doc.original_filename })}
+                            className="aegis-focus-ring rounded-lg p-1.5 text-slate-500 transition hover:bg-rose-50 hover:text-rose-700"
+                            title="Delete document"
+                            aria-label={`Delete ${doc.original_filename}`}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        ) : null}
                       </div>
                     </td>
                   </tr>

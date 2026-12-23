@@ -2,16 +2,21 @@ from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter, Depends
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.config import MODELS_DIR
 from app.database import get_db
-from app.deps import detector_from_app
+from app.deps import OrgContext, detector_from_app, require_permission
 from app.models import SafetyRule
+from app.permissions import PERM_RULES_READ, PERM_RULES_UPDATE, PERM_SETTINGS_READ, PERM_SETTINGS_UPDATE
 from app.schemas import AppSettingsOut, AppSettingsUpdate, ModelStatus, SafetyRuleOut, SafetyRuleUpdate
+from app.services.audit import log_activity
 from app.services.detector import Detector, is_ppe_capable
 from app.services.rules import parse_aliases
-from app.services.storage import get_or_create_settings
+from app.services.storage import ensure_org_rules, get_or_create_settings, validate_model_path
 
 router = APIRouter(prefix="/api", tags=["settings"])
 
@@ -59,9 +64,13 @@ def rule_to_out(rule: SafetyRule, class_names: list[str] | None = None) -> Safet
 
 
 @router.get("/settings", response_model=AppSettingsOut)
-def read_settings(db: Session = Depends(get_db), detector: Detector = Depends(detector_from_app)):
-    row = get_or_create_settings(db)
-    rules = db.query(SafetyRule).all()
+def read_settings(
+    ctx: OrgContext = Depends(require_permission(PERM_SETTINGS_READ)),
+    db: Session = Depends(get_db),
+    detector: Detector = Depends(detector_from_app),
+):
+    row = get_or_create_settings(db, organization_id=ctx.organization_id)
+    rules = ensure_org_rules(db, ctx.organization_id)
     return AppSettingsOut(
         model_path=row.model_path,
         confidence_threshold=row.confidence_threshold,
@@ -77,16 +86,38 @@ def read_settings(db: Session = Depends(get_db), detector: Detector = Depends(de
 @router.put("/settings", response_model=AppSettingsOut)
 def update_settings(
     payload: AppSettingsUpdate,
+    ctx: OrgContext = Depends(require_permission(PERM_SETTINGS_UPDATE)),
     db: Session = Depends(get_db),
     detector: Detector = Depends(detector_from_app),
 ):
-    row = get_or_create_settings(db)
+    row = get_or_create_settings(db, organization_id=ctx.organization_id)
     data = payload.model_dump(exclude_unset=True)
+    if "model_path" in data:
+        if data["model_path"] is None:
+            data.pop("model_path")
+        else:
+            data["model_path"] = validate_model_path(data["model_path"], ctx.organization_id)
     for key, value in data.items():
         setattr(row, key, value)
+    log_details = ", ".join(data.keys())
+    if "model_path" in data:
+        try:
+            rel_model = Path(data["model_path"]).resolve().relative_to(MODELS_DIR.resolve()).as_posix()
+        except Exception:
+            rel_model = Path(data["model_path"]).name
+        log_details = f"{log_details} (model={rel_model})"
+    log_activity(
+        db,
+        action="settings_updated",
+        organization_id=ctx.organization_id,
+        user_id=ctx.user.id,
+        resource_type="settings",
+        resource_id=row.id,
+        description=f"Updated detection settings: {log_details}.",
+    )
     db.commit()
     db.refresh(row)
-    rules = db.query(SafetyRule).all()
+    rules = ensure_org_rules(db, ctx.organization_id)
     return AppSettingsOut(
         model_path=row.model_path,
         confidence_threshold=row.confidence_threshold,
@@ -100,23 +131,31 @@ def update_settings(
 
 
 @router.get("/rules", response_model=list[SafetyRuleOut])
-def list_rules(db: Session = Depends(get_db), detector: Detector = Depends(detector_from_app)):
-    row = get_or_create_settings(db)
+def list_rules(
+    ctx: OrgContext = Depends(require_permission(PERM_RULES_READ)),
+    db: Session = Depends(get_db),
+    detector: Detector = Depends(detector_from_app),
+):
+    row = get_or_create_settings(db, organization_id=ctx.organization_id)
     info = detector.status(row.model_path)
-    return [rule_to_out(rule, info.class_names) for rule in db.query(SafetyRule).order_by(SafetyRule.id).all()]
+    rules = ensure_org_rules(db, ctx.organization_id)
+    return [rule_to_out(rule, info.class_names) for rule in rules]
 
 
 @router.patch("/rules/{rule_id}", response_model=SafetyRuleOut)
 def patch_rule(
     rule_id: int,
     payload: SafetyRuleUpdate,
+    ctx: OrgContext = Depends(require_permission(PERM_RULES_UPDATE)),
     db: Session = Depends(get_db),
     detector: Detector = Depends(detector_from_app),
 ):
-    rule = db.get(SafetyRule, rule_id)
+    rule = (
+        db.query(SafetyRule)
+        .filter(SafetyRule.id == rule_id, SafetyRule.organization_id == ctx.organization_id)
+        .first()
+    )
     if not rule:
-        from fastapi import HTTPException
-
         raise HTTPException(status_code=404, detail="Rule not found.")
     data = payload.model_dump(exclude_unset=True)
     if "class_aliases" in data and data["class_aliases"] is not None:
@@ -125,8 +164,17 @@ def patch_rule(
         rule.person_aliases = json.dumps(data.pop("person_aliases"))
     for key, value in data.items():
         setattr(rule, key, value)
+    log_activity(
+        db,
+        action="safety_rule_updated",
+        organization_id=ctx.organization_id,
+        user_id=ctx.user.id,
+        resource_type="safety_rule",
+        resource_id=rule.id,
+        description=f"Updated safety rule '{rule.name}'.",
+    )
     db.commit()
     db.refresh(rule)
-    settings_row = get_or_create_settings(db)
+    settings_row = get_or_create_settings(db, organization_id=ctx.organization_id)
     info = detector.status(settings_row.model_path)
     return rule_to_out(rule, info.class_names)

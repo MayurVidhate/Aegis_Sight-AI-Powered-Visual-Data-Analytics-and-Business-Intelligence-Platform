@@ -9,9 +9,11 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
-from app.deps import detector_from_app
+from app.deps import OrgContext, detector_from_app, require_permission
 from app.models import DetectionJob, Violation
+from app.permissions import PERM_JOBS_CREATE, PERM_JOBS_READ
 from app.schemas import DetectionOut, EvidenceOut, JobDetail, JobSummary, ViolationOut
+from app.services.audit import log_activity
 from app.services.detector import Detector
 from app.services.pipeline import process_job
 from app.services.storage import get_or_create_settings, media_url, save_upload
@@ -49,6 +51,7 @@ def to_summary(job: DetectionJob, counts: dict[str, int] | None = None) -> JobSu
 
 
 def to_violation(row: Violation) -> ViolationOut:
+    org_id = row.organization_id if row.organization_id is not None else (row.job.organization_id if row.job else None)
     return ViolationOut(
         id=row.id,
         job_id=row.job_id,
@@ -59,7 +62,7 @@ def to_violation(row: Violation) -> ViolationOut:
         reason=row.reason,
         frame_index=row.frame_index,
         timestamp_ms=row.timestamp_ms,
-        evidence_url=media_url(row.evidence_path),
+        evidence_url=media_url(row.evidence_path, organization_id=org_id),
         notes=row.notes,
         created_at=row.created_at,
         reviewed_at=row.reviewed_at,
@@ -71,13 +74,18 @@ def to_violation(row: Violation) -> ViolationOut:
 async def create_job(
     background: BackgroundTasks,
     file: UploadFile = File(...),
+    ctx: OrgContext = Depends(require_permission(PERM_JOBS_CREATE)),
     db: Session = Depends(get_db),
     detector: Detector = Depends(detector_from_app),
 ):
-    settings_row = get_or_create_settings(db)
-    dest, original, media_type = save_upload(file, settings_row.max_upload_mb)
+    settings_row = get_or_create_settings(db, organization_id=ctx.organization_id)
+    dest, original, media_type = save_upload(
+        file, settings_row.max_upload_mb, organization_id=ctx.organization_id
+    )
     job = DetectionJob(
         id=str(uuid.uuid4()),
+        organization_id=ctx.organization_id,
+        created_by=ctx.user.id,
         media_type=media_type,
         original_filename=original,
         stored_path=str(dest),
@@ -85,6 +93,16 @@ async def create_job(
         created_at=datetime.now(timezone.utc),
     )
     db.add(job)
+    db.flush()
+    log_activity(
+        db,
+        action="ppe_analysis_created",
+        organization_id=ctx.organization_id,
+        user_id=ctx.user.id,
+        resource_type="job",
+        resource_id=job.id,
+        description=f"Started {media_type} PPE analysis for '{original}'.",
+    )
     db.commit()
     db.refresh(job)
     background.add_task(process_job, job.id, detector)
@@ -95,9 +113,14 @@ async def create_job(
 def list_jobs(
     status: str | None = Query(default=None),
     media_type: str | None = Query(default=None),
+    ctx: OrgContext = Depends(require_permission(PERM_JOBS_READ)),
     db: Session = Depends(get_db),
 ):
-    q = db.query(DetectionJob).order_by(DetectionJob.created_at.desc())
+    q = (
+        db.query(DetectionJob)
+        .filter(DetectionJob.organization_id == ctx.organization_id)
+        .order_by(DetectionJob.created_at.desc())
+    )
     if status:
         q = q.filter(DetectionJob.status == status)
     if media_type:
@@ -107,7 +130,11 @@ def list_jobs(
 
 
 @router.get("/{job_id}", response_model=JobDetail)
-def get_job(job_id: str, db: Session = Depends(get_db)):
+def get_job(
+    job_id: str,
+    ctx: OrgContext = Depends(require_permission(PERM_JOBS_READ)),
+    db: Session = Depends(get_db),
+):
     job = (
         db.query(DetectionJob)
         .options(
@@ -115,7 +142,10 @@ def get_job(job_id: str, db: Session = Depends(get_db)):
             selectinload(DetectionJob.violations),
             selectinload(DetectionJob.evidence),
         )
-        .filter(DetectionJob.id == job_id)
+        .filter(
+            DetectionJob.id == job_id,
+            DetectionJob.organization_id == ctx.organization_id,
+        )
         .first()
     )
     if not job:
@@ -152,7 +182,7 @@ def get_job(job_id: str, db: Session = Depends(get_db)):
                 id=item.id,
                 frame_index=item.frame_index,
                 timestamp_ms=item.timestamp_ms,
-                url=media_url(item.annotated_path) or "",
+                url=media_url(item.annotated_path, organization_id=job.organization_id) or "",
             )
             for item in sorted(job.evidence, key=lambda e: e.frame_index)
         ],

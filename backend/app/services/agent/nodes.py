@@ -21,6 +21,7 @@ from app.models import (
     AgentMessage,
     DetectionJob,
     DocumentChunk,
+    Organization,
     SafetyDocument,
     SafetyIncident,
     SafetyRule,
@@ -28,6 +29,7 @@ from app.models import (
     User,
     Violation,
 )
+from app.services.storage import ensure_org_rules, get_or_create_settings, org_result_dir
 from app.services.agent.state import AgentState, AgentWorkflowStep
 from app.services.annotate import annotate_frame
 from app.services.detector import Detector, YOLODetector
@@ -151,14 +153,20 @@ def visual_inspector_node(state: AgentState) -> dict[str, Any]:
 
     db = SessionLocal()
     try:
-        # Load rules from DB
-        rules = db.query(SafetyRule).all()
+        org_id = state.get("organization_id")
+        # Load rules scoped to active organization
+        if org_id is not None:
+            rules = ensure_org_rules(db, org_id)
+            org_settings = get_or_create_settings(db, organization_id=org_id)
+        else:
+            rules = db.query(SafetyRule).all()
+            org_settings = None
 
         # Load detector and pick best model (prefer ppe_v2.pt if available for rich PPE classes)
         detector = get_detector()
         v2_path = MODELS_DIR / "ppe_v2.pt"
         v1_path = MODELS_DIR / "ppe.pt"
-        active_model = str(v2_path) if v2_path.is_file() else str(v1_path)
+        active_model = str(v2_path) if v2_path.is_file() else (org_settings.model_path if org_settings else str(v1_path))
 
         info = detector.status(active_model)
         model_classes = info.class_names
@@ -173,7 +181,7 @@ def visual_inspector_node(state: AgentState) -> dict[str, Any]:
             image_bgr = cv2.imread(state["image_path"])
         elif state.get("job_id"):
             job = db.get(DetectionJob, state["job_id"])
-            if job and job.stored_path:
+            if job and (org_id is None or job.organization_id == org_id) and job.stored_path:
                 source_p = Path(job.stored_path)
                 if source_p.is_file():
                     image_bgr = cv2.imread(str(source_p))
@@ -235,12 +243,16 @@ def visual_inspector_node(state: AgentState) -> dict[str, Any]:
                 if not any(a.lower() in [mc.lower() for mc in model_classes] for a in aliases):
                     uncertain_items.append(f"{rk} (not detectable by current model {Path(active_model).name})")
 
-        # Generate annotated evidence image
+        # Generate annotated evidence image in organization-isolated directory
         annotated_img = annotate_frame(image_bgr.copy(), boxes, drafts)
         evidence_filename = f"agent_evidence_{uuid.uuid4().hex[:12]}.jpg"
-        evidence_path = RESULT_DIR / evidence_filename
+        target_result_dir = org_result_dir(org_id)
+        evidence_path = target_result_dir / evidence_filename
         cv2.imwrite(str(evidence_path), annotated_img)
-        evidence_url = f"{settings.public_media_prefix}/{evidence_filename}"
+        if org_id is not None:
+            evidence_url = f"{settings.public_media_prefix}/org_{int(org_id)}/{evidence_filename}"
+        else:
+            evidence_url = f"{settings.public_media_prefix}/{evidence_filename}"
 
         raw_detections = [
             {
@@ -283,15 +295,19 @@ def document_retriever_node(state: AgentState) -> dict[str, Any]:
     t0 = time.time()
     db = SessionLocal()
     try:
-        # Load indexed chunks from processed documents with user ownership isolation
+        # Load indexed chunks from processed documents with strict organization isolation
+        org_id = state.get("organization_id")
         q = (
             db.query(DocumentChunk, SafetyDocument)
             .join(SafetyDocument, DocumentChunk.document_id == SafetyDocument.id)
             .filter(SafetyDocument.status == "processed")
         )
-        user_id = state.get("user_id")
-        if user_id is not None:
-            q = q.filter(SafetyDocument.owner_id == user_id)
+        if org_id is not None:
+            q = q.filter(SafetyDocument.organization_id == org_id)
+        else:
+            user_id = state.get("user_id")
+            if user_id is not None:
+                q = q.filter(SafetyDocument.owner_id == user_id)
 
         chunk_rows = q.order_by(DocumentChunk.chunk_index.asc()).all()
 
@@ -332,7 +348,7 @@ def document_retriever_node(state: AgentState) -> dict[str, Any]:
                 query_parts.append(f"mandatory {' '.join(missing)} requirements")
 
         full_query = " ".join(query_parts).strip()
-        hits = hybrid_search(full_query, chunks, limit=5)
+        hits = hybrid_search(full_query, chunks, limit=5, organization_id=org_id)
 
         # Select top hits with relevance threshold
         top_citations: list[dict[str, Any]] = []
@@ -456,13 +472,17 @@ def context_reasoning_node(state: AgentState) -> dict[str, Any]:
 
     elif state.get("requires_incident_history"):
         compliance_status = "informational"
-        # Check database for recent incidents
+        # Check database for recent incidents scoped to active organization
+        org_id = state.get("organization_id")
         db = SessionLocal()
         try:
+            vq = db.query(Violation).filter(
+                Violation.status.in_(["potential_violation", "confirmed_violation"])
+            )
+            if org_id is not None:
+                vq = vq.filter(Violation.organization_id == org_id)
             recent_violations = (
-                db.query(Violation)
-                .filter(Violation.status.in_(["potential_violation", "confirmed_violation"]))
-                .order_by(Violation.created_at.desc())
+                vq.order_by(Violation.created_at.desc())
                 .limit(5)
                 .all()
             )
@@ -519,19 +539,18 @@ def incident_logger_node(state: AgentState) -> dict[str, Any]:
 
     db = SessionLocal()
     try:
-        # 1. Deduplication Check
+        org_id = state.get("organization_id")
+        # 1. Deduplication Check (strictly scoped to organization)
         rule_key = candidate.get("rule_key", "unknown")
         zone = state.get("identified_zone", "unspecified")
-        dedup_seed = f"{rule_key}:{zone}:{state.get('image_filename', 'stream')}"
+        dedup_seed = f"{org_id}:{rule_key}:{zone}:{state.get('image_filename', 'stream')}"
         dedup_hash = hashlib.sha256(dedup_seed.encode("utf-8")).hexdigest()[:24]
 
-        # Check if identical incident logged recently (within 2 hours)
-        recent_existing = (
-            db.query(SafetyIncident)
-            .filter(SafetyIncident.dedup_hash == dedup_hash)
-            .order_by(SafetyIncident.created_at.desc())
-            .first()
-        )
+        # Check if identical incident logged recently
+        dup_q = db.query(SafetyIncident).filter(SafetyIncident.dedup_hash == dedup_hash)
+        if org_id is not None:
+            dup_q = dup_q.filter(SafetyIncident.organization_id == org_id)
+        recent_existing = dup_q.order_by(SafetyIncident.created_at.desc()).first()
 
         if recent_existing:
             existing_summary = {
@@ -561,6 +580,17 @@ def incident_logger_node(state: AgentState) -> dict[str, Any]:
 
         incident_id = f"INC-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
         supervisor_email = settings.supervisor_email
+        if org_id is not None:
+            org_row = db.get(Organization, org_id)
+            if org_row and org_row.preferences_json:
+                try:
+                    prefs = json.loads(org_row.preferences_json)
+                    if prefs.get("supervisor_email"):
+                        supervisor_email = str(prefs["supervisor_email"])
+                except Exception:
+                    pass
+            elif org_row and org_row.contact_email:
+                supervisor_email = org_row.contact_email
 
         audit_entry = {
             "action": "generated_by_agent",
@@ -572,6 +602,7 @@ def incident_logger_node(state: AgentState) -> dict[str, Any]:
 
         incident = SafetyIncident(
             id=incident_id,
+            organization_id=org_id,
             conversation_id=state.get("conversation_id"),
             title=candidate.get("title", "Workplace Safety Incident"),
             description=candidate.get("description", ""),
@@ -666,7 +697,7 @@ def supervisor_alert_node(state: AgentState) -> dict[str, Any]:
     db = SessionLocal()
     try:
         incident_id = record["id"]
-        recipient = settings.supervisor_email
+        recipient = record.get("assigned_supervisor") or settings.supervisor_email
         subject = f"[SAFETY ALERT] {record.get('title', 'Safety Incident')} ({record.get('severity', 'high').upper()})"
 
         body_text = (
@@ -880,6 +911,7 @@ def response_generator_node(state: AgentState) -> dict[str, Any]:
             if not conv:
                 conv = AgentConversation(
                     id=conv_id,
+                    organization_id=state.get("organization_id"),
                     user_id=user_id,
                     title=query[:60] or "Safety Inspection",
                     created_at=_utcnow(),

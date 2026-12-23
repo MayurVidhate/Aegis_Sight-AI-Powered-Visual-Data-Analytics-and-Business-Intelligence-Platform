@@ -2,9 +2,12 @@ import {
   Activity,
   BookOpen,
   Bot,
+  Building2,
   Calendar,
+  ChevronDown,
   FileBarChart,
   FileText,
+  Globe,
   History,
   LayoutDashboard,
   LogOut,
@@ -12,30 +15,48 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ScanSearch,
+  ScrollText,
   Settings,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
+  Users,
   X,
 } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { api } from "../api";
+import { api, mediaSrc } from "../api";
 import { LoadingBlock } from "../components/EmptyState";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
 
 type NavItem = {
   to: string;
   label: string;
   icon: typeof LayoutDashboard;
   badge?: string;
+  permission?: string;
+  platformOnly?: boolean;
 };
 
-const navGroups: { heading: string; items: NavItem[] }[] = [
+type NavGroup = {
+  heading: string;
+  items: NavItem[];
+};
+
+const ROLE_DISPLAY: Record<string, string> = {
+  org_admin: "Org Admin",
+  safety_officer: "Safety Officer",
+  supervisor: "Supervisor",
+  viewer: "Viewer",
+};
+
+const navGroups: NavGroup[] = [
   {
     heading: "Safety Monitoring",
     items: [
       { to: "/", label: "Dashboard", icon: LayoutDashboard },
-      { to: "/analyze", label: "Analyze Media", icon: ScanSearch },
+      { to: "/analyze", label: "Analyze Media", icon: ScanSearch, permission: "jobs:create" },
       { to: "/history", label: "History", icon: History },
       { to: "/violations", label: "Violations", icon: ShieldAlert },
     ],
@@ -55,6 +76,21 @@ const navGroups: { heading: string; items: NavItem[] }[] = [
       { to: "/settings", label: "Settings", icon: Settings },
     ],
   },
+  {
+    heading: "Organization Admin",
+    items: [
+      { to: "/admin", label: "Admin Overview", icon: ShieldCheck, permission: "members:read" },
+      { to: "/admin/users", label: "Users & Invites", icon: Users, permission: "members:read" },
+      { to: "/admin/organization", label: "Organization", icon: Building2, permission: "org:update" },
+      { to: "/admin/activity", label: "Activity Logs", icon: ScrollText, permission: "activity_logs:read" },
+    ],
+  },
+  {
+    heading: "Platform",
+    items: [
+      { to: "/platform", label: "Super Admin", icon: Globe, platformOnly: true },
+    ],
+  },
 ];
 
 const ROUTE_TITLES: Record<string, string> = {
@@ -67,14 +103,31 @@ const ROUTE_TITLES: Record<string, string> = {
   "/knowledge": "Knowledge Base",
   "/reports": "Compliance Reports",
   "/settings": "System Settings",
+  "/admin": "Organization Admin",
+  "/admin/users": "User Management",
+  "/admin/organization": "Organization Settings",
+  "/admin/activity": "Activity & Audit Logs",
+  "/platform": "Platform Super Admin",
 };
 
 const SIDEBAR_STORAGE_KEY = "aegis_sidebar_collapsed";
 
 export function AppShell() {
-  const { user, isAuthenticated, logout } = useAuth();
+  const {
+    user,
+    isAuthenticated,
+    activeOrganization,
+    activeRole,
+    memberships,
+    hasPermission,
+    switchOrganization,
+    logout,
+  } = useAuth();
+  const toast = useToast();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [orgMenuOpen, setOrgMenuOpen] = useState(false);
+  const [switchingOrg, setSwitchingOrg] = useState(false);
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true";
@@ -101,6 +154,7 @@ export function AppShell() {
 
   useEffect(() => {
     setMobileOpen(false);
+    setOrgMenuOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -132,6 +186,37 @@ export function AppShell() {
     });
   };
 
+  const handleSwitchOrg = async (orgId: number) => {
+    if (orgId === activeOrganization?.id || switchingOrg) {
+      setOrgMenuOpen(false);
+      return;
+    }
+    setSwitchingOrg(true);
+    try {
+      await switchOrganization(orgId);
+      setOrgMenuOpen(false);
+      toast.success("Switched organization workspace.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to switch organization.");
+    } finally {
+      setSwitchingOrg(false);
+    }
+  };
+
+  const activeMemberships = memberships.filter((m) => m.organization_status === "active");
+  const canSwitchOrgs = activeMemberships.length > 1;
+
+  const visibleGroups = navGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => {
+        if (item.platformOnly) return Boolean(user?.is_platform_admin);
+        if (item.permission) return hasPermission(item.permission);
+        return true;
+      }),
+    }))
+    .filter((group) => group.items.length > 0);
+
   const pageTitle =
     ROUTE_TITLES[location.pathname] ??
     (location.pathname.startsWith("/history/") ? "Inspection Detail" : "Aegis Sight");
@@ -143,6 +228,8 @@ export function AppShell() {
     year: "numeric",
   });
 
+  const roleBadgeLabel = activeRole ? ROLE_DISPLAY[activeRole] ?? activeRole : user?.is_platform_admin ? "Platform Admin" : "";
+
   const renderSidebar = (isCompact: boolean) => (
     <div
       className={`flex h-full flex-col justify-between bg-gradient-to-b from-white via-slate-50/70 to-teal-50/40 py-5 transition-all duration-200 ${
@@ -152,17 +239,25 @@ export function AppShell() {
       <div>
         {/* Logo / Brand Area */}
         <div className={`flex items-center ${isCompact ? "justify-center" : "justify-between px-1.5"}`}>
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-sm shadow-teal-500/25 transition-transform duration-200 hover:scale-105">
-              <Activity className="h-5 w-5" aria-hidden="true" />
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-sm shadow-teal-500/25">
+              {activeOrganization?.logo_url ? (
+                <img
+                  src={mediaSrc(activeOrganization.logo_url)}
+                  alt={activeOrganization.name}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <Activity className="h-5 w-5" aria-hidden="true" />
+              )}
             </div>
             {!isCompact ? (
               <div className="min-w-0">
                 <p className="font-display truncate text-sm font-bold tracking-tight text-slate-900">
-                  Aegis Sight
+                  {activeOrganization?.name || "Aegis Sight"}
                 </p>
                 <p className="truncate text-[10px] font-semibold uppercase tracking-[0.16em] text-teal-700">
-                  Workplace Safety AI
+                  Aegis Sight
                 </p>
               </div>
             ) : null}
@@ -178,9 +273,52 @@ export function AppShell() {
           </button>
         </div>
 
+        {/* Organization Switcher */}
+        {!isCompact && canSwitchOrgs ? (
+          <div className="relative mt-4">
+            <button
+              type="button"
+              onClick={() => setOrgMenuOpen((prev) => !prev)}
+              disabled={switchingOrg}
+              className="aegis-focus-ring flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-xs font-semibold text-slate-700 shadow-sm transition hover:border-teal-300"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <Building2 className="h-3.5 w-3.5 shrink-0 text-teal-600" />
+                <span className="truncate">Switch Workspace</span>
+              </span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            </button>
+
+            {orgMenuOpen ? (
+              <div className="absolute left-0 right-0 z-40 mt-1.5 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+                {activeMemberships.map((m) => {
+                  const selected = m.organization_id === activeOrganization?.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => handleSwitchOrg(m.organization_id)}
+                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition ${
+                        selected
+                          ? "bg-teal-50 font-semibold text-teal-900"
+                          : "text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      <span className="truncate">{m.organization_name}</span>
+                      <span className="ml-2 shrink-0 text-[10px] font-medium text-slate-500">
+                        {ROLE_DISPLAY[m.role] ?? m.role}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
         {/* Navigation Groups */}
         <nav className="mt-6 space-y-5" aria-label="Primary Navigation">
-          {navGroups.map((group) => (
+          {visibleGroups.map((group) => (
             <div key={group.heading}>
               {!isCompact ? (
                 <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
@@ -194,7 +332,7 @@ export function AppShell() {
                   <NavLink
                     key={link.to}
                     to={link.to}
-                    end={link.to === "/"}
+                    end={link.to === "/" || link.to === "/admin"}
                     title={isCompact ? link.label : undefined}
                     aria-label={isCompact ? link.label : undefined}
                     className={({ isActive }) =>
@@ -279,9 +417,15 @@ export function AppShell() {
               {!isCompact ? (
                 <div className="min-w-0">
                   <p className="truncate text-xs font-semibold text-slate-900">
-                    {user.full_name || "Safety Officer"}
+                    {user.full_name || user.email}
                   </p>
-                  <p className="truncate text-[11px] text-slate-500">{user.email}</p>
+                  {roleBadgeLabel ? (
+                    <span className="mt-0.5 inline-flex rounded-full bg-teal-50 px-1.5 py-0.5 text-[10px] font-bold text-teal-700">
+                      {roleBadgeLabel}
+                    </span>
+                  ) : (
+                    <p className="truncate text-[11px] text-slate-500">{user.email}</p>
+                  )}
                 </div>
               ) : null}
             </div>
@@ -306,14 +450,17 @@ export function AppShell() {
         collapsed ? "lg:grid-cols-[84px_1fr]" : "lg:grid-cols-[268px_1fr]"
       }`}
     >
-      {/* Desktop Sticky Sidebar */}
       <aside className="hidden border-r border-slate-200/80 bg-white lg:sticky lg:top-0 lg:block lg:h-screen lg:overflow-y-auto">
         {renderSidebar(collapsed)}
       </aside>
 
-      {/* Mobile Drawer Overlay */}
       {mobileOpen ? (
-        <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+        >
           <div
             className="aegis-modal-backdrop fixed inset-0 bg-slate-900/35 backdrop-blur-sm"
             onClick={() => setMobileOpen(false)}
@@ -324,9 +471,7 @@ export function AppShell() {
         </div>
       ) : null}
 
-      {/* Main Content Area */}
       <div className="flex min-w-0 flex-col">
-        {/* Top Utility Header Bar */}
         <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-slate-200/80 bg-white/85 px-4 py-3 backdrop-blur-md sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
@@ -342,11 +487,16 @@ export function AppShell() {
               <p className="font-display truncate text-sm font-bold text-slate-900 sm:text-base">
                 {pageTitle}
               </p>
+              {activeOrganization ? (
+                <p className="truncate text-[11px] font-medium text-slate-500">
+                  {activeOrganization.name}
+                  {roleBadgeLabel ? ` · ${roleBadgeLabel}` : ""}
+                </p>
+              ) : null}
             </div>
           </div>
 
           <div className="flex items-center gap-2.5">
-            {/* Live API Status Pill */}
             <div
               className={`hidden items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors duration-200 sm:inline-flex ${
                 apiOnline === false
@@ -363,7 +513,6 @@ export function AppShell() {
               <span>{apiOnline === false ? "API Offline" : "System Online"}</span>
             </div>
 
-            {/* Date Chip */}
             <div className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-600 md:inline-flex">
               <Calendar className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
               <span>{formattedDate}</span>
@@ -385,7 +534,7 @@ export function AppShell() {
         </header>
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          <div key={location.pathname} className="aegis-page-enter">
+          <div key={`${activeOrganization?.id ?? "none"}-${location.pathname}`} className="aegis-page-enter">
             <Suspense fallback={<LoadingBlock label="Loading module..." />}>
               <Outlet />
             </Suspense>

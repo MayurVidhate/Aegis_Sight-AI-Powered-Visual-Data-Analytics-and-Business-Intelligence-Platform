@@ -65,7 +65,7 @@ BENCHMARK_DATASET = [
 ]
 
 
-def run_multimodal_rag_evaluation(k: int = 3) -> dict[str, Any]:
+def run_multimodal_rag_evaluation(k: int = 3, organization_id: int | None = None) -> dict[str, Any]:
     """
     Executes an empirical Multimodal RAG evaluation against the indexed Knowledge Base.
     Computes:
@@ -81,14 +81,15 @@ def run_multimodal_rag_evaluation(k: int = 3) -> dict[str, Any]:
     query_details: list[dict[str, Any]] = []
 
     try:
-        # Load all indexed chunks from processed documents
-        chunk_rows = (
+        # Load indexed chunks from processed documents scoped to organization
+        eq = (
             db.query(DocumentChunk, SafetyDocument)
             .join(SafetyDocument, DocumentChunk.document_id == SafetyDocument.id)
             .filter(SafetyDocument.status == "processed")
-            .order_by(DocumentChunk.chunk_index.asc())
-            .all()
         )
+        if organization_id is not None:
+            eq = eq.filter(SafetyDocument.organization_id == organization_id)
+        chunk_rows = eq.order_by(DocumentChunk.chunk_index.asc()).all()
 
         chunks = [
             {
@@ -184,6 +185,7 @@ def run_multimodal_rag_evaluation(k: int = 3) -> dict[str, Any]:
 
             # Persist evaluation record
             record = AgentEvaluationRecord(
+                organization_id=organization_id,
                 dataset_name="Aegis-Sight-Benchmark-v1",
                 question=q,
                 expected_document=item["expected_document_keyword"],
@@ -245,19 +247,23 @@ def run_multimodal_rag_evaluation(k: int = 3) -> dict[str, Any]:
         db.close()
 
 
-def get_latest_evaluation_summary() -> dict[str, Any] | None:
+def get_latest_evaluation_summary(organization_id: int | None = None) -> dict[str, Any] | None:
     """Loads the most recent evaluation run results from SQLite."""
     db = SessionLocal()
     try:
-        latest_record = db.query(AgentEvaluationRecord).order_by(AgentEvaluationRecord.id.desc()).first()
+        q = db.query(AgentEvaluationRecord)
+        if organization_id is not None:
+            q = q.filter(AgentEvaluationRecord.organization_id == organization_id)
+        latest_record = q.order_by(AgentEvaluationRecord.id.desc()).first()
         if not latest_record:
             return None
 
-        records = (
-            db.query(AgentEvaluationRecord)
-            .filter(AgentEvaluationRecord.evaluation_run_id == latest_record.evaluation_run_id)
-            .all()
+        rq = db.query(AgentEvaluationRecord).filter(
+            AgentEvaluationRecord.evaluation_run_id == latest_record.evaluation_run_id
         )
+        if organization_id is not None:
+            rq = rq.filter(AgentEvaluationRecord.organization_id == organization_id)
+        records = rq.all()
 
         if not records:
             return None

@@ -8,6 +8,7 @@ DATA_DIR = BASE_DIR / "data"
 UPLOAD_DIR = DATA_DIR / "uploads"
 RESULT_DIR = DATA_DIR / "results"
 DOCUMENTS_DIR = DATA_DIR / "documents"
+LOGOS_DIR = DATA_DIR / "logos"
 MODELS_DIR = BASE_DIR / "models"
 AGENT_DIR = DATA_DIR / "agent"
 CHROMA_DIR = DATA_DIR / "chroma"
@@ -31,6 +32,10 @@ class Settings(BaseSettings):
     chroma_dir: str = str(CHROMA_DIR)
     cache_dir: str = str(CACHE_DIR)
     auth_dev_reset: bool = True
+    invitation_expire_hours: int = 72
+    rate_limit_enabled: bool = True
+    max_logo_mb: int = 2
+    session_cookie_name: str = "aegis_session"
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
@@ -65,6 +70,7 @@ def ensure_directories() -> None:
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     RESULT_DIR.mkdir(parents=True, exist_ok=True)
     DOCUMENTS_DIR.mkdir(parents=True, exist_ok=True)
+    LOGOS_DIR.mkdir(parents=True, exist_ok=True)
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     AGENT_DIR.mkdir(parents=True, exist_ok=True)
     CHROMA_DIR.mkdir(parents=True, exist_ok=True)

@@ -12,7 +12,9 @@ from app.models import Detection, DetectionJob, EvidenceFrame, SafetyRule, Viola
 from app.services.annotate import annotate_frame
 from app.services.detector import Detector
 from app.services.rules import evaluate_frame
-from app.services.storage import get_or_create_settings, result_path
+from fastapi import HTTPException
+
+from app.services.storage import ensure_org_rules, get_or_create_settings, result_path, validate_model_path
 
 
 def process_job(job_id: str, detector: Detector) -> None:
@@ -23,9 +25,17 @@ def process_job(job_id: str, detector: Detector) -> None:
             return
         job.status = "processing"
         db.commit()
-        settings_row = get_or_create_settings(db)
-        info = detector.status(settings_row.model_path)
-        job.model_path = settings_row.model_path
+        settings_row = get_or_create_settings(db, organization_id=job.organization_id)
+        try:
+            safe_model_path = validate_model_path(settings_row.model_path, job.organization_id)
+        except HTTPException as exc:
+            job.status = "failed"
+            job.error_message = str(exc.detail)
+            job.completed_at = datetime.now(timezone.utc)
+            db.commit()
+            return
+        info = detector.status(safe_model_path)
+        job.model_path = safe_model_path
         job.model_classes = json.dumps(info.class_names)
         if not info.ready:
             job.status = "failed"
@@ -33,7 +43,10 @@ def process_job(job_id: str, detector: Detector) -> None:
             job.completed_at = datetime.now(timezone.utc)
             db.commit()
             return
-        rules = db.query(SafetyRule).all()
+        if job.organization_id is not None:
+            rules = ensure_org_rules(db, job.organization_id)
+        else:
+            rules = db.query(SafetyRule).all()
         source = Path(job.stored_path)
         if job.media_type == "image":
             _process_image(db, detector, job, source, settings_row, rules, info.class_names)
@@ -70,7 +83,7 @@ def _save_frame_outputs(
 ) -> None:
     boxes = detector.predict(
         image_bgr,
-        settings_row.model_path,
+        job.model_path or settings_row.model_path,
         settings_row.confidence_threshold,
         settings_row.iou_threshold,
     )
@@ -92,7 +105,7 @@ def _save_frame_outputs(
         )
     drafts = evaluate_frame(boxes, rules, model_classes, frame_index, timestamp_ms)
     annotated = annotate_frame(image_bgr, boxes, drafts)
-    out = result_path(job.id, frame_index)
+    out = result_path(job.id, frame_index, organization_id=job.organization_id)
     cv2.imwrite(str(out), annotated)
     db.add(
         EvidenceFrame(
@@ -105,6 +118,7 @@ def _save_frame_outputs(
     for draft in drafts:
         db.add(
             Violation(
+                organization_id=job.organization_id,
                 job_id=job.id,
                 rule_id=draft.rule_id,
                 rule_name=draft.rule_name,

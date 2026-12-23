@@ -290,14 +290,17 @@ def test_pipeline_ingestion_creates_vectors_e2e(client: TestClient, db_session: 
 
     # 2. Verify ChromaDB vector records
     expected_vector_id = f"chk_{doc_id}_0"
-    v_chunk = get_chunk_by_id(expected_vector_id)
+    v_chunk = get_chunk_by_id(expected_vector_id, organization_id=doc.organization_id)
     assert v_chunk is not None
     assert v_chunk["document_id"] == doc_id
     assert v_chunk["document_name"] == "confined_space_sop.txt"
     assert "Confined space entry" in v_chunk["passage"] or "confined" in v_chunk["passage"].lower()
 
     # 3. Dense search retrieval matches
-    hits = query_vector_store("What are the atmospheric monitoring requirements in confined spaces?")
+    hits = query_vector_store(
+        "What are the atmospheric monitoring requirements in confined spaces?",
+        organization_id=doc.organization_id,
+    )
     assert len(hits) > 0
     hit_ids = [h["id"] for h in hits]
     assert expected_vector_id in hit_ids
@@ -336,9 +339,13 @@ def test_pipeline_reprocess_purges_obsolete_chunks_e2e(client: TestClient, db_se
     v1_chunk_count = len(v1_chunks)
     assert v1_chunk_count >= 2
 
+    doc_v1 = db_session.get(SafetyDocument, doc_id)
+    assert doc_v1 is not None
+    org_id = doc_v1.organization_id
+
     # Verify vector store has all v1 chunks
     for idx in range(v1_chunk_count):
-        assert get_chunk_by_id(f"chk_{doc_id}_{idx}") is not None
+        assert get_chunk_by_id(f"chk_{doc_id}_{idx}", organization_id=org_id) is not None
 
     # Now rewrite the stored file on disk to a tiny 1-line file yielding only 1 chunk
     doc = db_session.get(SafetyDocument, doc_id)
@@ -360,13 +367,13 @@ def test_pipeline_reprocess_purges_obsolete_chunks_e2e(client: TestClient, db_se
     assert len(v2_chunks) == 1
 
     # Chunk 0 updated
-    c0 = get_chunk_by_id(f"chk_{doc_id}_0")
+    c0 = get_chunk_by_id(f"chk_{doc_id}_0", organization_id=org_id)
     assert c0 is not None
     assert "Condensed single-rule" in c0["passage"]
 
     # Obsolete higher chunks purged
     for idx in range(1, v1_chunk_count):
-        assert get_chunk_by_id(f"chk_{doc_id}_{idx}") is None
+        assert get_chunk_by_id(f"chk_{doc_id}_{idx}", organization_id=org_id) is None
 
 
 def test_pipeline_delete_removes_vectors_and_leaves_others_intact(client: TestClient, db_session: Session):
@@ -396,19 +403,23 @@ def test_pipeline_delete_removes_vectors_and_leaves_others_intact(client: TestCl
     process_document_pipeline(alpha_id)
     process_document_pipeline(beta_id)
 
+    alpha_doc = db_session.get(SafetyDocument, alpha_id)
+    assert alpha_doc is not None
+    org_id = alpha_doc.organization_id
+
     # Verify both have vectors
-    assert get_chunk_by_id(f"chk_{alpha_id}_0") is not None
-    assert get_chunk_by_id(f"chk_{beta_id}_0") is not None
+    assert get_chunk_by_id(f"chk_{alpha_id}_0", organization_id=org_id) is not None
+    assert get_chunk_by_id(f"chk_{beta_id}_0", organization_id=org_id) is not None
 
     # Delete alpha document
     del_res = client.delete(f"/api/documents/{alpha_id}", headers=headers)
     assert del_res.status_code == 200
 
     # Verify alpha vectors are purged
-    assert get_chunk_by_id(f"chk_{alpha_id}_0") is None
+    assert get_chunk_by_id(f"chk_{alpha_id}_0", organization_id=org_id) is None
 
     # Verify beta vectors remain intact
-    assert get_chunk_by_id(f"chk_{beta_id}_0") is not None
+    assert get_chunk_by_id(f"chk_{beta_id}_0", organization_id=org_id) is not None
 
     # Verify SQLite state
     db_session.expire_all()
@@ -517,8 +528,8 @@ def test_document_upload_is_isolated_to_temp_directory(
     assert doc is not None
 
     stored_file = Path(doc.stored_path)
-    # 1. Stored file MUST be within the isolated temporary directory
-    assert stored_file.parent == isolate_documents_dir
+    # 1. Stored file MUST be within an organization subfolder inside the isolated temporary directory
+    assert stored_file.resolve().is_relative_to(isolate_documents_dir.resolve())
     assert stored_file.is_file()
 
     # 2. Stored file MUST NOT exist in the production documents directory

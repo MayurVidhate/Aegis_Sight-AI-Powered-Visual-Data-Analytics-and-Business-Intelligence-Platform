@@ -181,6 +181,29 @@ class RegisterIn(BaseModel):
 class LoginIn(BaseModel):
     email: EmailStr
     password: str
+    organization_id: int | None = None
+
+
+class OrganizationSummaryOut(BaseModel):
+    id: int
+    name: str
+    slug: str
+    industry: str = ""
+    logo_url: str | None = None
+    status: str = "active"
+
+
+class MembershipOut(BaseModel):
+    id: int
+    organization_id: int
+    organization_name: str
+    organization_slug: str
+    organization_status: str
+    organization_logo_url: str | None = None
+    role: str
+    role_label: str
+    membership_status: str
+    joined_at: datetime
 
 
 class UserOut(BaseModel):
@@ -188,12 +211,24 @@ class UserOut(BaseModel):
     email: EmailStr
     full_name: str
     created_at: datetime
+    is_active: bool = True
+    is_platform_admin: bool = False
+    last_login: datetime | None = None
+    active_organization: OrganizationSummaryOut | None = None
+    active_role: str | None = None
+    permissions: list[str] = Field(default_factory=list)
+    memberships: list[MembershipOut] = Field(default_factory=list)
 
 
 class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserOut | None = None
+    active_organization: OrganizationSummaryOut | None = None
+    active_role: str | None = None
+    permissions: list[str] = Field(default_factory=list)
+    memberships: list[MembershipOut] = Field(default_factory=list)
+    requires_org_selection: bool = False
 
 
 class UserUpdateIn(BaseModel):
@@ -429,3 +464,194 @@ class EvaluationSummaryOut(BaseModel):
     mean_visual_accuracy: float | None = None
     created_at: datetime
     queries: list[EvaluationQueryDetail] = []
+
+
+# ==========================================
+# MULTI-ORGANIZATION, RBAC & AUDIT SCHEMAS
+# ==========================================
+
+
+class OrganizationRegisterIn(BaseModel):
+    company_name: str = Field(min_length=2, max_length=200)
+    organization_email: EmailStr
+    industry: str = Field(default="", max_length=120)
+    description: str = Field(default="", max_length=1000)
+    admin_full_name: str = Field(min_length=2, max_length=120)
+    admin_email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    confirm_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def org_password_strength(cls, value: str) -> str:
+        if len(value.strip()) < 8:
+            raise ValueError("Password must be at least 8 characters long.")
+        if not any(ch.isalpha() for ch in value) or not any(ch.isdigit() for ch in value):
+            raise ValueError("Password must include at least one letter and one number.")
+        return value
+
+
+class OrganizationDetailOut(BaseModel):
+    id: int
+    name: str
+    slug: str
+    description: str = ""
+    industry: str = ""
+    contact_email: str = ""
+    contact_phone: str = ""
+    address: str = ""
+    logo_url: str | None = None
+    status: str = "active"
+    preferences: dict = Field(default_factory=dict)
+    created_at: datetime
+    updated_at: datetime
+    member_count: int = 0
+    active_member_count: int = 0
+
+
+class OrganizationUpdateIn(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=200)
+    description: str | None = Field(default=None, max_length=2000)
+    industry: str | None = Field(default=None, max_length=120)
+    contact_email: str | None = Field(default=None, max_length=255)
+    contact_phone: str | None = Field(default=None, max_length=64)
+    address: str | None = Field(default=None, max_length=1000)
+    preferences: dict | None = None
+
+
+class OrganizationSwitchIn(BaseModel):
+    organization_id: int
+
+
+class OrganizationMemberDetailOut(BaseModel):
+    id: int
+    organization_id: int
+    user_id: int
+    full_name: str
+    email: str
+    role: str
+    role_label: str
+    membership_status: str
+    user_is_active: bool
+    last_login: datetime | None = None
+    invited_at: datetime | None = None
+    joined_at: datetime
+
+
+class OrganizationMemberUpdateIn(BaseModel):
+    role: str | None = None
+    membership_status: str | None = None  # "active" | "deactivated"
+
+
+class InvitationCreateIn(BaseModel):
+    email: EmailStr
+    role: str = "viewer"
+
+
+class InvitationOut(BaseModel):
+    id: int
+    organization_id: int
+    email: str
+    role: str
+    role_label: str
+    status: str  # "pending" | "accepted" | "expired" | "revoked"
+    expires_at: datetime
+    accepted_at: datetime | None = None
+    revoked_at: datetime | None = None
+    created_at: datetime
+    invited_by_email: str | None = None
+    invite_url: str | None = None
+
+
+class InvitationPreviewOut(BaseModel):
+    organization_name: str
+    organization_slug: str
+    email: str
+    role: str
+    role_label: str
+    expires_at: datetime
+    account_exists: bool
+
+
+class InvitationAcceptIn(BaseModel):
+    token: str = Field(min_length=16, max_length=256)
+    full_name: str | None = Field(default=None, max_length=120)
+    password: str | None = Field(default=None, min_length=8, max_length=128)
+
+
+class ActivityLogOut(BaseModel):
+    id: int
+    organization_id: int | None = None
+    organization_name: str | None = None
+    user_id: int | None = None
+    user_email: str | None = None
+    user_name: str | None = None
+    action: str
+    resource_type: str
+    resource_id: str | None = None
+    description: str
+    created_at: datetime
+
+
+class OrgAdminOverviewOut(BaseModel):
+    organization: OrganizationDetailOut
+    total_users: int
+    active_users: int
+    pending_invitations: int
+    total_jobs: int
+    total_documents: int
+    total_incidents: int
+    confirmed_violations: int
+    pending_reviews: int
+    recent_activities: list[ActivityLogOut] = Field(default_factory=list)
+
+
+class PlatformStatsOut(BaseModel):
+    total_organizations: int
+    active_organizations: int
+    suspended_organizations: int
+    total_users: int
+    active_users: int
+    total_jobs: int
+    total_incidents: int
+    total_documents: int
+    total_violations: int
+
+
+class PlatformOrganizationOut(BaseModel):
+    id: int
+    name: str
+    slug: str
+    industry: str = ""
+    contact_email: str = ""
+    status: str
+    member_count: int = 0
+    job_count: int = 0
+    incident_count: int = 0
+    document_count: int = 0
+    violation_count: int = 0
+    created_at: datetime
+    updated_at: datetime
+
+
+class PlatformOrgCreateIn(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    industry: str = Field(default="", max_length=120)
+    contact_email: EmailStr
+    description: str = Field(default="", max_length=1000)
+    admin_email: EmailStr | None = None
+
+
+class PlatformOrgStatusUpdateIn(BaseModel):
+    status: str  # "active" | "suspended"
+
+
+class PlatformUserOut(BaseModel):
+    id: int
+    full_name: str
+    email: str
+    is_active: bool
+    is_platform_admin: bool
+    organization_count: int
+    last_login: datetime | None = None
+    created_at: datetime

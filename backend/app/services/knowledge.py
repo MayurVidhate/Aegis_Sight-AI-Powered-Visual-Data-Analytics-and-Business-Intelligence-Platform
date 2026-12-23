@@ -743,6 +743,7 @@ def hybrid_search(
     limit: int = 8,
     chroma_client: Any = None,
     k_rrf: int = 60,
+    organization_id: int | None = None,
 ) -> list[SearchHit]:
     """
     Executes hybrid retrieval combining sparse TF-IDF and dense vector search via RRF.
@@ -771,13 +772,14 @@ def hybrid_search(
     try:
         from app.services.vector_store import count_vectors, query_vector_store
 
-        total_v = count_vectors(chroma_client)
+        total_v = count_vectors(chroma_client, organization_id=organization_id)
         if total_v > 0:
             fetch_k = min(limit * 2, total_v, 16)
             raw_dense_hits = query_vector_store(
                 clean_query,
                 n_results=fetch_k,
                 client=chroma_client,
+                organization_id=organization_id,
             )
             for dh in raw_dense_hits:
                 # Dense hits must meet a baseline similarity threshold and match the target corpus
@@ -833,6 +835,7 @@ def perform_semantic_search(
     chunks: Sequence[dict],  # list of dicts with {document_id, document_name, page_number, text}
     limit: int = 8,
     chroma_client: Any = None,
+    organization_id: int | None = None,
 ) -> SearchResult:
     """
     Executes hybrid semantic similarity search using combined sparse TF-IDF and dense vector retrieval (RRF).
@@ -846,7 +849,13 @@ def perform_semantic_search(
             hits=[],
         )
 
-    hits = hybrid_search(clean_query, chunks, limit=limit, chroma_client=chroma_client)
+    hits = hybrid_search(
+        clean_query,
+        chunks,
+        limit=limit,
+        chroma_client=chroma_client,
+        organization_id=organization_id,
+    )
 
     # Guard for questions with zero relevance or out-of-domain queries
     q_tokens = [w for w in re.findall(r"[a-zA-Z0-9_-]+", clean_query.lower()) if w not in BASE_STOP_WORDS]

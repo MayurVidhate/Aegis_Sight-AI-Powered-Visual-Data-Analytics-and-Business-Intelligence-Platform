@@ -1,4 +1,5 @@
 import type {
+  ActivityLogItem,
   AgentChatResponse,
   AgentConversation,
   AgentMessage,
@@ -8,9 +9,19 @@ import type {
   DocumentPreview,
   EvaluationSummary,
   ExtractedSafetyItem,
+  InvitationPreview,
   JobDetail,
   JobSummary,
   KnowledgeSearchResponse,
+  Membership,
+  OrgAdminOverview,
+  OrganizationDetail,
+  OrganizationInvitation,
+  OrganizationMemberDetail,
+  OrganizationRole,
+  PlatformOrganization,
+  PlatformStats,
+  PlatformUser,
   SafetyDocument,
   SafetyIncident,
   SafetyRule,
@@ -21,11 +32,16 @@ import type {
 const API = import.meta.env.VITE_API_URL ?? "";
 
 function getAuthHeader(): Record<string, string> {
+  const headers: Record<string, string> = {};
   const token = localStorage.getItem("aegis_token");
   if (token) {
-    return { Authorization: `Bearer ${token}` };
+    headers.Authorization = `Bearer ${token}`;
   }
-  return {};
+  const orgId = localStorage.getItem("aegis_org_id");
+  if (orgId) {
+    headers["X-Organization-Id"] = orgId;
+  }
+  return headers;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -37,6 +53,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   const response = await fetch(`${API}${path}`, {
     ...init,
+    credentials: "same-origin",
     headers: mergedHeaders,
   });
 
@@ -81,11 +98,15 @@ export const api = {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password, full_name: full_name || "" }),
       }),
-    login: (email: string, password: string) =>
+    login: (email: string, password: string, organization_id?: number) =>
       request<AuthToken & { user: User }>("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, organization_id }),
+      }),
+    logout: () =>
+      request<{ status: string }>("/api/auth/logout", {
+        method: "POST",
       }),
     me: () => request<User>("/api/auth/me"),
     updateProfile: (payload: { full_name?: string; current_password?: string; new_password?: string }) =>
@@ -256,5 +277,142 @@ export const api = {
     workflows: () => request<any>("/api/agent/workflows"),
     evaluate: () => request<EvaluationSummary>("/api/agent/evaluate", { method: "POST" }),
     evaluationResults: () => request<EvaluationSummary>("/api/agent/evaluation-results"),
+  },
+
+  // Organizations, Membership, Invitations & Activity Logs
+  organizations: {
+    register: (payload: {
+      company_name: string;
+      organization_email: string;
+      industry?: string;
+      description?: string;
+      admin_full_name: string;
+      admin_email: string;
+      password: string;
+      confirm_password: string;
+    }) =>
+      request<AuthToken & { user: User }>("/api/organizations/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    me: () => request<OrganizationDetail>("/api/organizations/me"),
+    update: (payload: {
+      name?: string;
+      description?: string;
+      industry?: string;
+      contact_email?: string;
+      contact_phone?: string;
+      address?: string;
+      preferences?: Record<string, unknown>;
+    }) =>
+      request<OrganizationDetail>("/api/organizations/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    uploadLogo: async (file: File) => {
+      const body = new FormData();
+      body.append("file", file);
+      return request<OrganizationDetail>("/api/organizations/me/logo", {
+        method: "POST",
+        body,
+      });
+    },
+    myMemberships: () => request<Membership[]>("/api/organizations/my-memberships"),
+    switch: (organization_id: number) =>
+      request<AuthToken & { user: User }>("/api/organizations/switch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organization_id }),
+      }),
+    overview: () => request<OrgAdminOverview>("/api/organizations/overview"),
+    members: (params?: { search?: string; role?: string; status?: string }) => {
+      const q = new URLSearchParams();
+      if (params?.search) q.set("search", params.search);
+      if (params?.role) q.set("role", params.role);
+      if (params?.status) q.set("status", params.status);
+      const suffix = q.toString() ? `?${q}` : "";
+      return request<OrganizationMemberDetail[]>(`/api/organizations/members${suffix}`);
+    },
+    updateMember: (
+      memberId: number,
+      payload: { role?: OrganizationRole; membership_status?: "active" | "deactivated" }
+    ) =>
+      request<OrganizationMemberDetail>(`/api/organizations/members/${memberId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    removeMember: (memberId: number) =>
+      request<{ status: string; id: number }>(`/api/organizations/members/${memberId}`, {
+        method: "DELETE",
+      }),
+    invitations: () => request<OrganizationInvitation[]>("/api/organizations/invitations"),
+    invite: (email: string, role: OrganizationRole) =>
+      request<OrganizationInvitation>("/api/organizations/invitations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, role }),
+      }),
+    revokeInvitation: (invitationId: number) =>
+      request<{ status: string; id: number }>(`/api/organizations/invitations/${invitationId}`, {
+        method: "DELETE",
+      }),
+    previewInvitation: (token: string) =>
+      request<InvitationPreview>(
+        `/api/organizations/invitations/preview?token=${encodeURIComponent(token)}`
+      ),
+    acceptInvitation: (payload: { token: string; full_name?: string; password?: string }) =>
+      request<AuthToken & { user: User }>("/api/organizations/invitations/accept", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    activityLogs: (params?: { action?: string; search?: string; limit?: number; offset?: number }) => {
+      const q = new URLSearchParams();
+      if (params?.action) q.set("action", params.action);
+      if (params?.search) q.set("search", params.search);
+      if (params?.limit) q.set("limit", String(params.limit));
+      if (params?.offset) q.set("offset", String(params.offset));
+      const suffix = q.toString() ? `?${q}` : "";
+      return request<ActivityLogItem[]>(`/api/organizations/activity-logs${suffix}`);
+    },
+  },
+
+  // Platform Super Admin
+  platform: {
+    statistics: () => request<PlatformStats>("/api/platform/statistics"),
+    organizations: (params?: { search?: string; status?: string }) => {
+      const q = new URLSearchParams();
+      if (params?.search) q.set("search", params.search);
+      if (params?.status) q.set("status", params.status);
+      const suffix = q.toString() ? `?${q}` : "";
+      return request<PlatformOrganization[]>(`/api/platform/organizations${suffix}`);
+    },
+    createOrganization: (payload: {
+      name: string;
+      industry?: string;
+      contact_email: string;
+      description?: string;
+      admin_email?: string;
+    }) =>
+      request<PlatformOrganization>("/api/platform/organizations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    updateOrganizationStatus: (organizationId: number, status: "active" | "suspended") =>
+      request<PlatformOrganization>(`/api/platform/organizations/${organizationId}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      }),
+    users: (search?: string) => {
+      const suffix = search ? `?search=${encodeURIComponent(search)}` : "";
+      return request<PlatformUser[]>(`/api/platform/users${suffix}`);
+    },
+    activityLogs: (limit = 100) =>
+      request<ActivityLogItem[]>(`/api/platform/activity-logs?limit=${limit}`),
   },
 };

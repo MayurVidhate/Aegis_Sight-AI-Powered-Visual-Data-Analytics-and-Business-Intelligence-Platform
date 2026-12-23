@@ -18,15 +18,33 @@ from app.services.llm import FALLBACK_INSUFFICIENT_EVIDENCE, generate_grounded_a
 
 
 def _create_user(db: Session, email: str, name: str = "Test Officer") -> tuple[User, str]:
+    from app.models import Organization, OrganizationMember
+    from app.permissions import ROLE_ORG_ADMIN
+
+    slug = f"org-{email.split('@')[0].replace('_', '-')}"
+    org = Organization(name=f"{name} Org", slug=slug, status="active")
+    db.add(org)
+    db.flush()
+
     user = User(
         email=email,
         full_name=name,
         password_hash=hash_password("Password1234!"),
+        is_active=True,
     )
     db.add(user)
+    db.flush()
+    db.add(
+        OrganizationMember(
+            organization_id=org.id,
+            user_id=user.id,
+            role=ROLE_ORG_ADMIN,
+            membership_status="active",
+        )
+    )
     db.commit()
     db.refresh(user)
-    token = create_access_token(user.id, user.email)
+    token = create_access_token(user.id, user.email, organization_id=org.id, role=ROLE_ORG_ADMIN)
     return user, token
 
 
@@ -346,10 +364,14 @@ def test_user_ownership_isolation(client: TestClient, db_session: Session, monke
     """
     user_a, token_a = _create_user(db_session, "user_alpha@aegis.com", "User Alpha")
     user_b, token_b = _create_user(db_session, "user_beta@aegis.com", "User Beta")
+    from app.models import OrganizationMember
 
-    # Add secret document owned exclusively by User A
+    org_a_id = db_session.query(OrganizationMember).filter_by(user_id=user_a.id).first().organization_id
+
+    # Add secret document owned exclusively by User A's organization
     doc_a = SafetyDocument(
         id="doc_secret_alpha_999",
+        organization_id=org_a_id,
         owner_id=user_a.id,
         original_filename="Alpha_Classified_SOP.pdf",
         stored_path="/tmp/alpha.pdf",
@@ -360,6 +382,7 @@ def test_user_ownership_isolation(client: TestClient, db_session: Session, monke
     db_session.add(doc_a)
     db_session.add(
         DocumentChunk(
+            organization_id=org_a_id,
             document_id="doc_secret_alpha_999",
             chunk_index=0,
             page_number=1,
@@ -370,6 +393,7 @@ def test_user_ownership_isolation(client: TestClient, db_session: Session, monke
     conv_a_id = "conv_alpha_private"
     conv_a = AgentConversation(
         id=conv_a_id,
+        organization_id=org_a_id,
         user_id=user_a.id,
         title="Alpha Private Session",
     )

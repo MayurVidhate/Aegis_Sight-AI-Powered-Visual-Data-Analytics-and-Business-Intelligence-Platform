@@ -14,6 +14,8 @@ class AgentWorkflowStep(TypedDict):
 class AgentState(TypedDict, total=False):
     # Inputs
     user_id: int
+    organization_id: Optional[int]
+    user_role: Optional[str]
     conversation_id: str
     query: str
     image_bytes: Optional[bytes]

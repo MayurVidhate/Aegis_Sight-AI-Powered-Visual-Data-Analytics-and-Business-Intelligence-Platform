@@ -9,15 +9,21 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
-from app.config import RESULT_DIR, UPLOAD_DIR, settings
+from app.config import settings
 from app.database import get_db
-from app.deps import get_current_user, get_optional_user
+from app.deps import OrgContext, require_permission
 from app.models import (
     AgentConversation,
     AgentMessage,
+    DetectionJob,
     SafetyIncident,
     SupervisorNotification,
-    User,
+)
+from app.permissions import (
+    PERM_AGENT_READ,
+    PERM_AGENT_USE,
+    PERM_INCIDENTS_READ,
+    PERM_INCIDENTS_REVIEW,
 )
 from app.schemas import (
     AgentChatResponseOut,
@@ -32,6 +38,8 @@ from app.schemas import (
 )
 from app.services.agent.evaluation import get_latest_evaluation_summary, run_multimodal_rag_evaluation
 from app.services.agent.graph import visiondesk_agent
+from app.services.audit import log_activity
+from app.services.storage import ensure_within_dir, org_result_dir
 
 logger = logging.getLogger("aegis_sight.router.agent")
 router = APIRouter(prefix="/api/agent", tags=["visiondesk-agent"])
@@ -65,11 +73,6 @@ def _incident_to_out(inc: SafetyIncident) -> IncidentSummaryOut:
     )
 
 
-# ==============================================================================
-# CHAT & MULTIMODAL INFERENCE
-# ==============================================================================
-
-
 @router.post("/chat", response_model=AgentChatResponseOut)
 async def agent_chat(
     query: str = Form(...),
@@ -78,19 +81,28 @@ async def agent_chat(
     zone: str | None = Form(None),
     auto_approve_incident: bool = Form(False),
     file: UploadFile | None = File(None),
-    user: User = Depends(get_current_user),
+    ctx: OrgContext = Depends(require_permission(PERM_AGENT_USE)),
     db: Session = Depends(get_db),
 ):
     query_clean = query.strip()
     if not query_clean:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Question cannot be empty.")
 
-    # Determine or create conversation
-    active_user_id = user.id
+    active_user_id = ctx.user.id
+    org_id = ctx.organization_id
+
+    # Validate referenced job belongs to the active organization
+    if job_id:
+        job = db.get(DetectionJob, job_id)
+        if not job or job.organization_id != org_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Referenced job not found.")
+
+    # Determine or create conversation scoped to active organization and user
     if not conversation_id:
         conversation_id = str(uuid.uuid4())
         conv = AgentConversation(
             id=conversation_id,
+            organization_id=org_id,
             user_id=active_user_id,
             title=query_clean[:60],
             created_at=datetime.now(timezone.utc),
@@ -103,6 +115,7 @@ async def agent_chat(
         if not conv:
             conv = AgentConversation(
                 id=conversation_id,
+                organization_id=org_id,
                 user_id=active_user_id,
                 title=query_clean[:60],
                 created_at=datetime.now(timezone.utc),
@@ -110,17 +123,15 @@ async def agent_chat(
             )
             db.add(conv)
             db.commit()
-        elif conv.user_id != active_user_id:
+        elif conv.user_id != active_user_id or conv.organization_id != org_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found.")
 
-    # Handle image upload if attached
     image_bytes: bytes | None = None
     image_filename: str | None = None
     image_path: str | None = None
     image_url: str | None = None
 
     if file and file.filename:
-        # Validate format
         ext = Path(file.filename).suffix.lower()
         if ext not in {".png", ".jpg", ".jpeg", ".webp"}:
             raise HTTPException(
@@ -136,13 +147,13 @@ async def agent_chat(
             )
 
         saved_name = f"agent_input_{uuid.uuid4().hex[:12]}{ext}"
-        target_path = UPLOAD_DIR / saved_name
+        target_dir = org_result_dir(org_id)
+        target_path = ensure_within_dir(target_dir, target_dir / saved_name)
         target_path.write_bytes(image_bytes)
-        image_filename = file.filename
+        image_filename = Path(file.filename).name
         image_path = str(target_path)
-        image_url = f"{settings.public_media_prefix}/{saved_name}"
+        image_url = f"{settings.public_media_prefix}/org_{org_id}/{saved_name}"
 
-    # Record User Message
     user_msg_id = str(uuid.uuid4())
     user_msg = AgentMessage(
         id=user_msg_id,
@@ -155,9 +166,10 @@ async def agent_chat(
     db.add(user_msg)
     db.commit()
 
-    # Build AgentState for LangGraph
     initial_state = {
         "user_id": active_user_id,
+        "organization_id": org_id,
+        "user_role": ctx.role,
         "conversation_id": conversation_id,
         "query": query_clean,
         "image_bytes": image_bytes,
@@ -171,7 +183,6 @@ async def agent_chat(
     }
 
     try:
-        # Execute compiled LangGraph agentic workflow
         final_state = visiondesk_agent.invoke(initial_state)
     except Exception as exc:
         logger.exception("LangGraph workflow error: %s", exc)
@@ -180,7 +191,6 @@ async def agent_chat(
             detail=f"Agent workflow execution encountered an error: {exc}",
         )
 
-    # Format response schemas
     vf_data = final_state.get("visual_findings")
     visual_findings = VisualInspectionSummaryOut(**vf_data) if vf_data else None
 
@@ -197,6 +207,17 @@ async def agent_chat(
 
     inc_data = final_state.get("incident_record")
     incident = IncidentSummaryOut(**inc_data) if inc_data else None
+    if incident:
+        log_activity(
+            db,
+            action="incident_created",
+            organization_id=org_id,
+            user_id=active_user_id,
+            resource_type="incident",
+            resource_id=incident.id,
+            description=f"VisionDesk flagged incident '{incident.title}' ({incident.status}).",
+            commit=True,
+        )
 
     workflow_trace = [
         WorkflowStepStatus(
@@ -209,7 +230,6 @@ async def agent_chat(
         for s in final_state.get("workflow_trace", [])
     ]
 
-    # Retrieve created agent message ID from DB
     latest_agent_msg = (
         db.query(AgentMessage)
         .filter(AgentMessage.conversation_id == conversation_id, AgentMessage.sender == "agent")
@@ -232,19 +252,17 @@ async def agent_chat(
     )
 
 
-# ==============================================================================
-# CONVERSATIONS HISTORY
-# ==============================================================================
-
-
 @router.get("/conversations", response_model=list[AgentConversationOut])
 def list_conversations(
-    user: User = Depends(get_current_user),
+    ctx: OrgContext = Depends(require_permission(PERM_AGENT_READ)),
     db: Session = Depends(get_db),
 ):
     convs = (
         db.query(AgentConversation)
-        .filter(AgentConversation.user_id == user.id)
+        .filter(
+            AgentConversation.organization_id == ctx.organization_id,
+            AgentConversation.user_id == ctx.user.id,
+        )
         .order_by(AgentConversation.updated_at.desc())
         .limit(20)
         .all()
@@ -267,11 +285,11 @@ def list_conversations(
 @router.get("/conversations/{conversation_id}", response_model=list[AgentMessageOut])
 def get_conversation_history(
     conversation_id: str,
-    user: User = Depends(get_current_user),
+    ctx: OrgContext = Depends(require_permission(PERM_AGENT_READ)),
     db: Session = Depends(get_db),
 ):
     conv = db.get(AgentConversation, conversation_id)
-    if not conv or conv.user_id != user.id:
+    if not conv or conv.user_id != ctx.user.id or conv.organization_id != ctx.organization_id:
         raise HTTPException(status_code=404, detail="Conversation not found.")
 
     msgs = (
@@ -307,8 +325,14 @@ def get_conversation_history(
             except Exception:
                 pass
 
-        # Check for linked incident
-        inc = db.query(SafetyIncident).filter(SafetyIncident.conversation_id == conversation_id).first()
+        inc = (
+            db.query(SafetyIncident)
+            .filter(
+                SafetyIncident.conversation_id == conversation_id,
+                SafetyIncident.organization_id == ctx.organization_id,
+            )
+            .first()
+        )
         incident_out = _incident_to_out(inc) if inc else None
 
         out.append(
@@ -329,17 +353,17 @@ def get_conversation_history(
     return out
 
 
-# ==============================================================================
-# INCIDENTS & HUMAN-IN-THE-LOOP APPROVAL
-# ==============================================================================
-
-
 @router.get("/incidents", response_model=list[IncidentSummaryOut])
 def list_incidents(
     status_filter: str | None = Query(None, alias="status"),
+    ctx: OrgContext = Depends(require_permission(PERM_INCIDENTS_READ)),
     db: Session = Depends(get_db),
 ):
-    query = db.query(SafetyIncident).order_by(SafetyIncident.created_at.desc())
+    query = (
+        db.query(SafetyIncident)
+        .filter(SafetyIncident.organization_id == ctx.organization_id)
+        .order_by(SafetyIncident.created_at.desc())
+    )
     if status_filter:
         query = query.filter(SafetyIncident.status == status_filter)
     incidents = query.limit(50).all()
@@ -350,15 +374,15 @@ def list_incidents(
 def approve_incident(
     incident_id: str,
     payload: IncidentApprovalIn,
-    user: User = Depends(get_current_user),
+    ctx: OrgContext = Depends(require_permission(PERM_INCIDENTS_REVIEW)),
     db: Session = Depends(get_db),
 ):
     inc = db.get(SafetyIncident, incident_id)
-    if not inc:
+    if not inc or inc.organization_id != ctx.organization_id:
         raise HTTPException(status_code=404, detail="Safety incident not found.")
 
     action = payload.action.lower()
-    reviewer = user.full_name or user.email if user else "Safety Supervisor"
+    reviewer = ctx.user.full_name or ctx.user.email
 
     if action == "approve":
         inc.status = "logged"
@@ -375,7 +399,6 @@ def approve_incident(
     if payload.assigned_supervisor:
         inc.assigned_supervisor = payload.assigned_supervisor
 
-    # Update audit trail
     current_trail = []
     if inc.audit_trail_json:
         try:
@@ -393,7 +416,6 @@ def approve_incident(
     )
     inc.audit_trail_json = json.dumps(current_trail)
 
-    # If approved or escalated, trigger supervisor notification if not already dispatched
     if inc.status in ("logged", "escalated") and inc.notification_status in ("pending", "not_configured"):
         recipient = inc.assigned_supervisor or settings.supervisor_email
         notif_status = "logged_dev"
@@ -445,36 +467,47 @@ def approve_incident(
         )
         db.add(notif)
 
+    log_activity(
+        db,
+        action="incident_reviewed",
+        organization_id=ctx.organization_id,
+        user_id=ctx.user.id,
+        resource_type="incident",
+        resource_id=inc.id,
+        description=f"Reviewed incident {inc.id}: action={action}, status={inc.status}.",
+    )
     db.commit()
     db.refresh(inc)
     return _incident_to_out(inc)
 
 
-# ==============================================================================
-# WORKFLOW TRACE STATUS
-# ==============================================================================
-
-
 @router.get("/workflows")
 def get_active_workflows(
-    user: User = Depends(get_current_user),
+    ctx: OrgContext = Depends(require_permission(PERM_AGENT_READ)),
     db: Session = Depends(get_db),
 ):
-    """Returns status summary of recent agent workflow executions."""
+    """Returns status summary of recent agent workflow executions scoped to the active organization."""
     recent_incidents = (
         db.query(SafetyIncident)
+        .filter(SafetyIncident.organization_id == ctx.organization_id)
         .order_by(SafetyIncident.created_at.desc())
         .limit(10)
         .all()
     )
     awaiting_count = (
         db.query(SafetyIncident)
-        .filter(SafetyIncident.status == "awaiting_approval")
+        .filter(
+            SafetyIncident.organization_id == ctx.organization_id,
+            SafetyIncident.status == "awaiting_approval",
+        )
         .count()
     )
     logged_count = (
         db.query(SafetyIncident)
-        .filter(SafetyIncident.status.in_(["logged", "escalated"]))
+        .filter(
+            SafetyIncident.organization_id == ctx.organization_id,
+            SafetyIncident.status.in_(["logged", "escalated"]),
+        )
         .count()
     )
 
@@ -495,26 +528,20 @@ def get_active_workflows(
     }
 
 
-# ==============================================================================
-# MULTIMODAL RAG EVALUATION
-# ==============================================================================
-
-
 @router.post("/evaluate", response_model=EvaluationSummaryOut)
-def trigger_evaluation(user: User = Depends(get_current_user)):
-    """Executes empirical Multimodal RAG evaluation against the Knowledge Base."""
+def trigger_evaluation(ctx: OrgContext = Depends(require_permission(PERM_AGENT_USE))):
+    """Executes empirical Multimodal RAG evaluation against the active organization's Knowledge Base."""
     try:
-        summary = run_multimodal_rag_evaluation(k=3)
+        summary = run_multimodal_rag_evaluation(k=3, organization_id=ctx.organization_id)
         return EvaluationSummaryOut(**summary)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Evaluation failed: {exc}")
 
 
 @router.get("/evaluation-results", response_model=EvaluationSummaryOut)
-def get_evaluation_results(user: User = Depends(get_current_user)):
-    """Retrieves the latest empirical evaluation metrics."""
-    summary = get_latest_evaluation_summary()
+def get_evaluation_results(ctx: OrgContext = Depends(require_permission(PERM_AGENT_READ))):
+    """Retrieves the latest empirical evaluation metrics for the active organization."""
+    summary = get_latest_evaluation_summary(organization_id=ctx.organization_id)
     if not summary:
-        # Run benchmark on first access if not yet executed
-        summary = run_multimodal_rag_evaluation(k=3)
+        summary = run_multimodal_rag_evaluation(k=3, organization_id=ctx.organization_id)
     return EvaluationSummaryOut(**summary)

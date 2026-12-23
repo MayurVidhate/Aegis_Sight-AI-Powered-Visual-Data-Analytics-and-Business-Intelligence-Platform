@@ -135,16 +135,177 @@ export type IncidentAnalytics = {
   notification_outcomes: { status: string; count: number }[];
 };
 
+export type OrganizationRole = "org_admin" | "safety_officer" | "supervisor" | "viewer";
+
+export type OrganizationSummary = {
+  id: number;
+  name: string;
+  slug: string;
+  industry: string;
+  logo_url: string | null;
+  status: "active" | "suspended";
+};
+
+export type Membership = {
+  id: number;
+  organization_id: number;
+  organization_name: string;
+  organization_slug: string;
+  organization_status: "active" | "suspended";
+  organization_logo_url: string | null;
+  role: OrganizationRole;
+  role_label: string;
+  membership_status: "active" | "deactivated";
+  joined_at: string;
+};
+
 export type User = {
   id: number;
   email: string;
   full_name: string;
   created_at: string;
+  is_active?: boolean;
+  is_platform_admin?: boolean;
+  last_login?: string | null;
+  active_organization?: OrganizationSummary | null;
+  active_role?: OrganizationRole | null;
+  permissions?: string[];
+  memberships?: Membership[];
 };
 
 export type AuthToken = {
   access_token: string;
   token_type: string;
+  user?: User | null;
+  active_organization?: OrganizationSummary | null;
+  active_role?: OrganizationRole | null;
+  permissions?: string[];
+  memberships?: Membership[];
+  requires_org_selection?: boolean;
+};
+
+export type OrganizationDetail = {
+  id: number;
+  name: string;
+  slug: string;
+  description: string;
+  industry: string;
+  contact_email: string;
+  contact_phone: string;
+  address: string;
+  logo_url: string | null;
+  status: "active" | "suspended";
+  preferences: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+  member_count: number;
+  active_member_count: number;
+};
+
+export type OrganizationMemberDetail = {
+  id: number;
+  organization_id: number;
+  user_id: number;
+  full_name: string;
+  email: string;
+  role: OrganizationRole;
+  role_label: string;
+  membership_status: "active" | "deactivated";
+  user_is_active: boolean;
+  last_login: string | null;
+  invited_at: string | null;
+  joined_at: string;
+};
+
+export type OrganizationInvitation = {
+  id: number;
+  organization_id: number;
+  email: string;
+  role: OrganizationRole;
+  role_label: string;
+  status: "pending" | "accepted" | "expired" | "revoked";
+  expires_at: string;
+  accepted_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+  invited_by_email: string | null;
+  invite_url?: string | null;
+};
+
+export type InvitationPreview = {
+  organization_name: string;
+  organization_slug: string;
+  email: string;
+  role: OrganizationRole;
+  role_label: string;
+  expires_at: string;
+  account_exists: boolean;
+};
+
+export type ActivityLogItem = {
+  id: number;
+  organization_id: number | null;
+  organization_name: string | null;
+  user_id: number | null;
+  user_email: string | null;
+  user_name: string | null;
+  action: string;
+  resource_type: string;
+  resource_id: string | null;
+  description: string;
+  created_at: string;
+};
+
+export type OrgAdminOverview = {
+  organization: OrganizationDetail;
+  total_users: number;
+  active_users: number;
+  pending_invitations: number;
+  total_jobs: number;
+  total_documents: number;
+  total_incidents: number;
+  confirmed_violations: number;
+  pending_reviews: number;
+  recent_activities: ActivityLogItem[];
+};
+
+export type PlatformStats = {
+  total_organizations: number;
+  active_organizations: number;
+  suspended_organizations: number;
+  total_users: number;
+  active_users: number;
+  total_jobs: number;
+  total_incidents: number;
+  total_documents: number;
+  total_violations: number;
+};
+
+export type PlatformOrganization = {
+  id: number;
+  name: string;
+  slug: string;
+  industry: string;
+  contact_email: string;
+  status: "active" | "suspended";
+  member_count: number;
+  job_count: number;
+  incident_count: number;
+  document_count: number;
+  violation_count: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type PlatformUser = {
+  id: number;
+  full_name: string;
+  email: string;
+  is_active: boolean;
+  is_platform_admin: boolean;
+  organization_count: number;
+  last_login: string | null;
+  created_at: string;
 };
 
 export type SafetyDocument = {

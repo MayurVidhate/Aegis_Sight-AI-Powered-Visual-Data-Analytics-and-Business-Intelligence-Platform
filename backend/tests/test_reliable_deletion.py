@@ -83,9 +83,10 @@ def test_chromadb_deletion_fails_before_any_vectors_removed(
     db_session.expire_all()
     doc = db_session.get(SafetyDocument, doc_id)
     assert doc is not None
+    org_id = doc.organization_id
     stored_path = Path(doc.stored_path)
     assert stored_path.is_file()
-    assert len(get_document_vector_ids(doc_id)) >= 1
+    assert len(get_document_vector_ids(doc_id, organization_id=org_id)) >= 1
 
     # Simulate ChromaDB failure before any vectors are removed
     with patch(
@@ -105,7 +106,7 @@ def test_chromadb_deletion_fails_before_any_vectors_removed(
 
     # Physical file and ChromaDB vectors MUST still be intact
     assert stored_path.is_file()
-    assert len(get_document_vector_ids(doc_id)) >= 1
+    assert len(get_document_vector_ids(doc_id, organization_id=org_id)) >= 1
 
     # RETRY: Call deletion again without the mock
     retry_res = client.delete(f"/api/documents/{doc_id}", headers=headers)
@@ -116,7 +117,7 @@ def test_chromadb_deletion_fails_before_any_vectors_removed(
     db_session.expire_all()
     assert db_session.get(SafetyDocument, doc_id) is None
     assert not stored_path.exists()
-    assert verify_document_vectors_deleted(doc_id)
+    assert verify_document_vectors_deleted(doc_id, organization_id=org_id)
 
 
 def test_chromadb_deletion_partially_succeeds_and_then_fails(
@@ -150,19 +151,19 @@ def test_chromadb_deletion_partially_succeeds_and_then_fails(
     real_delete_vectors = delete_document_vectors
     fail_once = True
 
-    def mock_partial_delete_vectors(document_id, client=None, verify=True):
+    def mock_partial_delete_vectors(document_id, client=None, verify=True, organization_id=None):
         nonlocal fail_once
         if fail_once:
             fail_once = False
             # Simulate partial failure: delete only 1 vector, leaving others behind
-            collection = get_chunks_collection()
-            vids = get_document_vector_ids(document_id)
+            collection = get_chunks_collection(organization_id=organization_id)
+            vids = get_document_vector_ids(document_id, organization_id=organization_id)
             if len(vids) > 1:
                 collection.delete(ids=[vids[0]])
             raise RuntimeError(
                 f"ChromaDB deletion incomplete for document '{document_id}': {len(vids) - 1} vector(s) remain."
             )
-        return real_delete_vectors(document_id, client=client, verify=verify)
+        return real_delete_vectors(document_id, client=client, verify=verify, organization_id=organization_id)
 
     with patch("app.routers.documents.delete_document_vectors", side_effect=mock_partial_delete_vectors):
         del_res = client.delete(f"/api/documents/{doc_id}", headers=headers)
@@ -320,9 +321,14 @@ def test_document_has_no_physical_file_and_no_vectors(
 
     user = db_session.query(User).filter(User.email == "no_file_doc@aegis.com").first()
     assert user is not None
+    from app.models import OrganizationMember
+
+    membership = db_session.query(OrganizationMember).filter_by(user_id=user.id).first()
+    assert membership is not None
 
     doc = SafetyDocument(
         id="doc_ghost_001",
+        organization_id=membership.organization_id,
         owner_id=user.id,
         original_filename="ghost.txt",
         stored_path="",
@@ -379,8 +385,10 @@ def test_deletion_leaves_another_documents_vectors_completely_untouched(
     alpha_id = _upload_and_process(client, token, "doc_alpha.txt", b"Alpha rules: wear earplugs.")
     beta_id = _upload_and_process(client, token, "doc_beta.txt", b"Beta rules: inspect crane wire.")
 
-    alpha_vectors = get_document_vector_ids(alpha_id)
-    beta_vectors = get_document_vector_ids(beta_id)
+    alpha_doc = db_session.get(SafetyDocument, alpha_id)
+    org_id = alpha_doc.organization_id if alpha_doc else 1
+    alpha_vectors = get_document_vector_ids(alpha_id, organization_id=org_id)
+    beta_vectors = get_document_vector_ids(beta_id, organization_id=org_id)
     assert len(alpha_vectors) >= 1
     assert len(beta_vectors) >= 1
 
@@ -389,15 +397,15 @@ def test_deletion_leaves_another_documents_vectors_completely_untouched(
     assert del_res.status_code == 200
 
     # Alpha is gone
-    assert verify_document_vectors_deleted(alpha_id)
+    assert verify_document_vectors_deleted(alpha_id, organization_id=org_id)
     db_session.expire_all()
     assert db_session.get(SafetyDocument, alpha_id) is None
 
     # Beta MUST be completely intact
-    beta_after = get_document_vector_ids(beta_id)
+    beta_after = get_document_vector_ids(beta_id, organization_id=org_id)
     assert beta_after == beta_vectors
     for vid in beta_vectors:
-        assert get_chunk_by_id(vid) is not None
+        assert get_chunk_by_id(vid, organization_id=org_id) is not None
     assert db_session.get(SafetyDocument, beta_id) is not None
 
 
@@ -463,11 +471,13 @@ def test_reconciliation_preserves_valid_active_documents(
     token = _auth_token(client, "valid_protect@aegis.com")
     doc_id = _upload_and_process(client, token, "active_doc.txt")
 
-    vids_before = get_document_vector_ids(doc_id)
+    doc_row = db_session.get(SafetyDocument, doc_id)
+    org_id = doc_row.organization_id if doc_row else 1
+    vids_before = get_document_vector_ids(doc_id, organization_id=org_id)
     assert len(vids_before) >= 1
 
     # Attempt reconciliation with auto_cleanup=True
-    audit = reconcile_document_vectors(doc_id, db=db_session, auto_cleanup=True)
+    audit = reconcile_document_vectors(doc_id, db=db_session, auto_cleanup=True, organization_id=org_id)
     assert audit["is_orphan"] is False
     assert audit["in_sqlite"] is True
     assert audit["sqlite_status"] == "processed"
@@ -475,7 +485,7 @@ def test_reconciliation_preserves_valid_active_documents(
     assert audit["deleted_count"] == 0
 
     # Vectors and SQLite document MUST be completely preserved
-    vids_after = get_document_vector_ids(doc_id)
+    vids_after = get_document_vector_ids(doc_id, organization_id=org_id)
     assert vids_after == vids_before
     db_session.expire_all()
     assert db_session.get(SafetyDocument, doc_id) is not None
@@ -574,16 +584,32 @@ def test_reconcile_endpoint_permissions_and_ownership(
     """
     token_user_a = _auth_token(client, "user_a@aegis.com")
 
-    # Create user B directly in SQLite
+    # Create user B in a separate Organization B
+    from app.models import Organization, OrganizationMember
+    from app.permissions import ROLE_ORG_ADMIN
+
+    org_b = Organization(name="Org B", slug="org-b-reconcile", status="active")
+    db_session.add(org_b)
+    db_session.flush()
     user_b = User(
         email="user_b@aegis.com",
         full_name="User B Officer",
         password_hash=hash_password("Password1234"),
+        is_active=True,
     )
     db_session.add(user_b)
+    db_session.flush()
+    db_session.add(
+        OrganizationMember(
+            organization_id=org_b.id,
+            user_id=user_b.id,
+            role=ROLE_ORG_ADMIN,
+            membership_status="active",
+        )
+    )
     db_session.commit()
     db_session.refresh(user_b)
-    token_user_b = create_access_token(user_b.id, user_b.email)
+    token_user_b = create_access_token(user_b.id, user_b.email, organization_id=org_b.id, role=ROLE_ORG_ADMIN)
 
     headers_a = {"Authorization": f"Bearer {token_user_a}"}
     headers_b = {"Authorization": f"Bearer {token_user_b}"}

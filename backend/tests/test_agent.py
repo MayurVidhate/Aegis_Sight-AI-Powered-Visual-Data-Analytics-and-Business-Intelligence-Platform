@@ -197,6 +197,7 @@ def test_incident_approval_api(authenticated_client: TestClient, db_session: Ses
     # Seed an awaiting_approval incident
     inc = SafetyIncident(
         id="INC-APPROVE-TEST",
+        organization_id=1,
         title="Test Incident for Human Approval",
         description="Worker without hardhat",
         category="PPE Non-Compliance",

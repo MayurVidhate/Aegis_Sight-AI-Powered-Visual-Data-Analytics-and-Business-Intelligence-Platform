@@ -109,6 +109,7 @@ def test_reports_csv_and_pdf(authenticated_client: TestClient, fake_detector: Fa
 def test_invalid_review_status(authenticated_client: TestClient, db_session: Session):
     job = DetectionJob(
         id="job-test",
+        organization_id=1,
         media_type="image",
         original_filename="a.png",
         stored_path="a.png",
@@ -116,6 +117,7 @@ def test_invalid_review_status(authenticated_client: TestClient, db_session: Ses
     )
     db_session.add(job)
     row = Violation(
+        organization_id=1,
         job_id="job-test",
         rule_name="Helmet required",
         rule_key="helmet",
@@ -133,6 +135,7 @@ def test_final_violation_status_cannot_be_changed(
 ):
     job = DetectionJob(
         id="job-terminal-review",
+        organization_id=1,
         media_type="image",
         original_filename="review.png",
         stored_path="review.png",
@@ -141,6 +144,7 @@ def test_final_violation_status_cannot_be_changed(
     db_session.add(job)
 
     confirmed_row = Violation(
+        organization_id=1,
         job_id="job-terminal-review",
         rule_name="Helmet required",
         rule_key="helmet",
@@ -148,6 +152,7 @@ def test_final_violation_status_cannot_be_changed(
         reason="Helmet missing",
     )
     cleared_row = Violation(
+        organization_id=1,
         job_id="job-terminal-review",
         rule_name="Vest required",
         rule_key="vest",
@@ -188,6 +193,7 @@ def test_dashboard_includes_incident_analytics(
     incidents = [
         SafetyIncident(
             id="incident-test-1",
+            organization_id=1,
             title="Helmet violation",
             description="Worker observed without a helmet.",
             category="PPE Non-Compliance",
@@ -198,6 +204,7 @@ def test_dashboard_includes_incident_analytics(
         ),
         SafetyIncident(
             id="incident-test-2",
+            organization_id=1,
             title="Unsafe working area",
             description="Unsafe working area identified.",
             category="Workplace Hazard",
@@ -208,6 +215,7 @@ def test_dashboard_includes_incident_analytics(
         ),
         SafetyIncident(
             id="incident-test-3",
+            organization_id=1,
             title="Missing safety goggles",
             description="Worker observed without safety goggles.",
             category="PPE Non-Compliance",

@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { api, mediaSrc } from "../api";
 import { PageHeader } from "../components/PageHeader";
+import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import type {
   AgentChatResponse,
@@ -36,6 +37,9 @@ import type {
 } from "../types";
 
 export function VisionDeskPage() {
+  const { hasPermission } = useAuth();
+  const canUseAgent = hasPermission("agent:use");
+  const canReviewIncidents = hasPermission("incidents:review");
   const toast = useToast();
   const [conversations, setConversations] = useState<AgentConversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
@@ -630,6 +634,7 @@ export function VisionDeskPage() {
           )}
 
           <div className="border-t border-slate-200/80 bg-slate-50/80 p-3 sm:p-4">
+            {canUseAgent ? (
             <form onSubmit={handleSubmit} className="space-y-3">
               <div className="flex items-center gap-2">
                 <input
@@ -693,6 +698,11 @@ export function VisionDeskPage() {
                 </select>
               </div>
             </form>
+            ) : (
+              <p className="py-2 text-center text-xs font-medium text-slate-500">
+                Read-only access · Sending prompts or running visual inspections requires Safety Officer or Organization Admin role.
+              </p>
+            )}
           </div>
         </div>
 
@@ -829,19 +839,25 @@ export function VisionDeskPage() {
                           <span className="text-[10px] text-slate-500">
                             Ref: {inc.source_document ? `${inc.source_document} (p.${inc.page_number})` : "General"}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => handleApproveIncident(inc.id)}
-                            disabled={approvingId === inc.id}
-                            className="flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-amber-600 disabled:opacity-50"
-                          >
-                            {approvingId === inc.id ? (
-                              <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : (
-                              <CheckCircle2 className="h-3 w-3" />
-                            )}
-                            Approve
-                          </button>
+                          {canReviewIncidents ? (
+                            <button
+                              type="button"
+                              onClick={() => handleApproveIncident(inc.id)}
+                              disabled={approvingId === inc.id}
+                              className="flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-amber-600 disabled:opacity-50"
+                            >
+                              {approvingId === inc.id ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <CheckCircle2 className="h-3 w-3" />
+                              )}
+                              Approve
+                            </button>
+                          ) : (
+                            <span className="text-[10px] font-semibold text-amber-800">
+                              Awaiting Supervisor
+                            </span>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -860,19 +876,21 @@ export function VisionDeskPage() {
                     Empirical Evaluation
                   </h2>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleRunEvaluation}
-                  disabled={evaluating}
-                  className="flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-bold text-teal-800 transition hover:bg-teal-100 disabled:opacity-50"
-                >
-                  {evaluating ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <RefreshCw className="h-3 w-3" />
-                  )}
-                  Run Benchmark
-                </button>
+                {canUseAgent ? (
+                  <button
+                    type="button"
+                    onClick={handleRunEvaluation}
+                    disabled={evaluating}
+                    className="flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-bold text-teal-800 transition hover:bg-teal-100 disabled:opacity-50"
+                  >
+                    {evaluating ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3 w-3" />
+                    )}
+                    Run Benchmark
+                  </button>
+                ) : null}
               </div>
 
               {evaluation ? (
@@ -965,14 +983,16 @@ export function VisionDeskPage() {
               ) : (
                 <div className="py-8 text-center text-xs text-slate-600">
                   <p>No evaluation run yet.</p>
-                  <button
-                    type="button"
-                    onClick={handleRunEvaluation}
-                    disabled={evaluating}
-                    className="mt-3 rounded-xl bg-violet-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-violet-700"
-                  >
-                    Run Evaluation
-                  </button>
+                  {canUseAgent ? (
+                    <button
+                      type="button"
+                      onClick={handleRunEvaluation}
+                      disabled={evaluating}
+                      className="mt-3 rounded-xl bg-violet-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-violet-700"
+                    >
+                      Run Evaluation
+                    </button>
+                  ) : null}
                 </div>
               )}
             </div>

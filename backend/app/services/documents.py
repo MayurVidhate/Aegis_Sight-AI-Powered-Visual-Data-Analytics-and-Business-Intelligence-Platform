@@ -25,12 +25,13 @@ def compute_sha256(file_path: Path) -> str:
 def save_uploaded_document(
     file: UploadFile,
     max_mb: int | None = None,
+    organization_id: int | None = None,
 ) -> tuple[str, Path, str, str, int, str]:
     """
-    Saves an uploaded document safely to DOCUMENTS_DIR.
+    Saves an uploaded document safely to an organization-isolated subdirectory under DOCUMENTS_DIR.
     Returns (doc_id, stored_path, original_filename, file_ext, size_bytes, sha256).
     """
-    original = file.filename or "document.txt"
+    original = Path(file.filename or "document.txt").name
     ext = Path(original).suffix.lower()
     if ext not in SUPPORTED_EXTENSIONS:
         raise HTTPException(
@@ -40,7 +41,14 @@ def save_uploaded_document(
 
     doc_id = str(uuid.uuid4())
     safe_filename = f"{doc_id}{ext}"
-    dest = DOCUMENTS_DIR / safe_filename
+    if organization_id is not None:
+        target_dir = DOCUMENTS_DIR / f"org_{int(organization_id)}"
+    else:
+        target_dir = DOCUMENTS_DIR
+    target_dir.mkdir(parents=True, exist_ok=True)
+    dest = (target_dir / safe_filename).resolve()
+    if not dest.is_relative_to(target_dir.resolve()):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid filename.")
 
     limit_bytes = (max_mb or settings.max_document_mb) * 1024 * 1024
     hasher = hashlib.sha256()

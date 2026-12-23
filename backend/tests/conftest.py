@@ -17,6 +17,18 @@ from tests.fakes import FakeDetector
 
 
 @pytest.fixture(autouse=True)
+def reset_auth_rate_limiter():
+    """Ensures tests do not bleed auth rate-limit buckets into each other."""
+    from app.services.rate_limit import rate_limiter
+
+    rate_limiter.reset()
+    try:
+        yield
+    finally:
+        rate_limiter.reset()
+
+
+@pytest.fixture(autouse=True)
 def isolate_chroma_store(tmp_path: Path):
     """
     Ensures every test runs against an isolated temporary ChromaDB directory,
@@ -61,11 +73,25 @@ def seed_test_safety_documents(session: Session) -> None:
     by querying the production reference database in strict read-only mode.
     """
     import sqlite3
-    from app.models import DocumentChunk, SafetyDocument
+    from app.models import DocumentChunk, Organization, SafetyDocument
 
     prod_db_path = Path(__file__).resolve().parent.parent / "data" / "app.db"
     if not prod_db_path.exists():
         return
+
+    # Ensure default test organization (id=1) exists so seeded rows belong to it
+    default_org = session.get(Organization, 1)
+    if not default_org:
+        default_org = Organization(
+            id=1,
+            name="Test Default Organization",
+            slug="aegis-default",
+            description="Default isolated test organization.",
+            status="active",
+        )
+        session.add(default_org)
+        session.flush()
+
     conn = sqlite3.connect(f"file:{prod_db_path.as_posix()}?mode=ro", uri=True)
     c = conn.cursor()
     docs = c.execute(
@@ -79,6 +105,7 @@ def seed_test_safety_documents(session: Session) -> None:
     for d in docs:
         doc = SafetyDocument(
             id=d[0],
+            organization_id=1,
             owner_id=d[1],
             original_filename=d[2],
             stored_path=d[3],
@@ -90,6 +117,7 @@ def seed_test_safety_documents(session: Session) -> None:
     for ch in chunks:
         chunk = DocumentChunk(
             id=ch[0],
+            organization_id=1,
             document_id=ch[1],
             chunk_index=ch[2],
             page_number=ch[3],
@@ -154,8 +182,25 @@ def client(
 
 @pytest.fixture()
 def authenticated_client(client: TestClient, db_session: Session) -> TestClient:
-    from app.models import User
+    from app.models import Organization, OrganizationMember, User
+    from app.permissions import ROLE_ORG_ADMIN
     from app.security import create_access_token, hash_password
+    from app.services.storage import ensure_org_rules, get_or_create_settings
+
+    org = db_session.get(Organization, 1)
+    if not org:
+        org = Organization(
+            id=1,
+            name="Test Default Organization",
+            slug="aegis-default",
+            status="active",
+        )
+        db_session.add(org)
+        db_session.commit()
+        db_session.refresh(org)
+
+    get_or_create_settings(db_session, organization_id=org.id)
+    ensure_org_rules(db_session, org.id)
 
     admin = db_session.query(User).filter_by(id=1).first()
     if not admin:
@@ -164,11 +209,28 @@ def authenticated_client(client: TestClient, db_session: Session) -> TestClient:
             email="admin@test.local",
             full_name="Test Administrator",
             password_hash=hash_password("TestAdmin123!"),
+            is_active=True,
         )
         db_session.add(admin)
         db_session.commit()
         db_session.refresh(admin)
 
-    token = create_access_token(admin.id, admin.email)
+    membership = (
+        db_session.query(OrganizationMember)
+        .filter_by(organization_id=org.id, user_id=admin.id)
+        .first()
+    )
+    if not membership:
+        db_session.add(
+            OrganizationMember(
+                organization_id=org.id,
+                user_id=admin.id,
+                role=ROLE_ORG_ADMIN,
+                membership_status="active",
+            )
+        )
+        db_session.commit()
+
+    token = create_access_token(admin.id, admin.email, organization_id=org.id, role=ROLE_ORG_ADMIN)
     client.headers.update({"Authorization": f"Bearer {token}"})
     return client

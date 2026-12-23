@@ -10,7 +10,16 @@ import { useToast } from "../context/ToastContext";
 import type { AppSettings, SafetyRule } from "../types";
 
 export function SettingsPage() {
-  const { user, isAuthenticated, updateProfile } = useAuth();
+  const { user, isAuthenticated, updateProfile, activeOrganization, activeRole, hasPermission } = useAuth();
+  const canUpdateSettings = hasPermission("settings:update");
+  const canUpdateRules = hasPermission("rules:update");
+  const roleLabelMap: Record<string, string> = {
+    org_admin: "Organization Admin",
+    safety_officer: "Safety Officer",
+    supervisor: "Supervisor",
+    viewer: "Viewer",
+  };
+  const roleLabel = activeRole ? roleLabelMap[activeRole] ?? activeRole : "Member";
   const toast = useToast();
   const [profileName, setProfileName] = useState("");
   const [currentPass, setCurrentPass] = useState("");
@@ -174,7 +183,13 @@ export function SettingsPage() {
             <div>
               <h2 className="text-sm font-bold text-slate-900">Officer Account Profile & Security</h2>
               <p className="text-xs text-slate-600">
-                Signed in as <strong className="text-violet-800">{user.email}</strong> · Role: Safety Reviewer
+                Signed in as <strong className="text-violet-800">{user.email}</strong>
+                {activeOrganization ? (
+                  <>
+                    {" "}· Organization: <strong className="text-slate-800">{activeOrganization.name}</strong>
+                  </>
+                ) : null}{" "}
+                · Role: <strong className="text-teal-700">{roleLabel}</strong>
               </p>
             </div>
           </div>
@@ -372,16 +387,22 @@ export function SettingsPage() {
         </div>
 
         <div>
-          <button type="submit" disabled={savingSettings} className="aegis-btn-primary w-full sm:w-auto">
-            {savingSettings ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                <span>Saving settings...</span>
-              </>
-            ) : (
-              <span>Save detection settings</span>
-            )}
-          </button>
+          {canUpdateSettings ? (
+            <button type="submit" disabled={savingSettings} className="aegis-btn-primary w-full sm:w-auto">
+              {savingSettings ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>Saving settings...</span>
+                </>
+              ) : (
+                <span>Save detection settings</span>
+              )}
+            </button>
+          ) : (
+            <p className="text-xs font-medium text-slate-500">
+              Read-only · Only Organization Admins can modify detection settings.
+            </p>
+          )}
         </div>
       </form>
 
@@ -404,7 +425,7 @@ export function SettingsPage() {
                   {rule.class_available === true ? <StatusBadge value="cleared" /> : null}
                   <button
                     type="button"
-                    disabled={togglingRuleId === rule.id}
+                    disabled={!canUpdateRules || togglingRuleId === rule.id}
                     onClick={() => toggleRule(rule)}
                     className={`aegis-focus-ring inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 ${
                       rule.enabled
@@ -422,9 +443,10 @@ export function SettingsPage() {
               <label className="mt-3 block text-xs font-semibold text-slate-600">
                 Class aliases (must match the model names)
                 <input
+                  disabled={!canUpdateRules}
                   defaultValue={rule.class_aliases.join(", ")}
-                  onBlur={(e) => saveAliases(rule, e.target.value)}
-                  className="aegis-input mt-1.5 font-mono text-xs"
+                  onBlur={(e) => canUpdateRules && saveAliases(rule, e.target.value)}
+                  className="aegis-input mt-1.5 font-mono text-xs disabled:bg-slate-100 disabled:text-slate-500"
                 />
               </label>
             </article>
