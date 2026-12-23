@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, FileVideo, Image as ImageIcon, Loader2, Play, Upload } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileVideo, Image as ImageIcon, Loader2, Play, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
@@ -52,6 +52,7 @@ export function AnalyzePage() {
   }
 
   const isVideo = file ? file.type.startsWith("video/") || /\.(mp4|avi|mov|mkv|webm)$/i.test(file.name) : false;
+  const isJobActive = Boolean(job && (job.status === "pending" || job.status === "processing"));
 
   return (
     <div className="space-y-6">
@@ -68,7 +69,7 @@ export function AnalyzePage() {
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
             <span>{settings.model.message}</span>
           </div>
-          <Link to="/settings" className="text-xs font-semibold underline">
+          <Link to="/settings" className="aegis-focus-ring rounded px-1 text-xs font-semibold underline">
             Open settings
           </Link>
         </div>
@@ -77,18 +78,21 @@ export function AnalyzePage() {
       <div className="grid gap-5 lg:grid-cols-[1.25fr_0.75fr]">
         <button
           type="button"
+          disabled={busy || isJobActive}
           onClick={() => inputRef.current?.click()}
           onDragOver={(event) => {
             event.preventDefault();
-            setDragging(true);
+            if (!busy && !isJobActive) setDragging(true);
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={(event) => {
             event.preventDefault();
             setDragging(false);
-            setFile(event.dataTransfer.files?.[0] ?? null);
+            if (!busy && !isJobActive) {
+              setFile(event.dataTransfer.files?.[0] ?? null);
+            }
           }}
-          className={`group flex min-h-[300px] flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition-all ${
+          className={`aegis-focus-ring group flex min-h-[220px] flex-col items-center justify-center rounded-2xl border-2 border-dashed p-5 text-center transition-all duration-200 active:scale-[0.995] disabled:pointer-events-none disabled:opacity-60 sm:min-h-[300px] sm:p-8 ${
             dragging
               ? "border-teal-500 bg-teal-50/70 shadow-card-hover"
               : file
@@ -103,18 +107,18 @@ export function AnalyzePage() {
           >
             {file ? (isVideo ? <FileVideo className="h-7 w-7" /> : <ImageIcon className="h-7 w-7" />) : <Upload className="h-7 w-7" />}
           </div>
-          <p className="mt-4 text-lg font-bold text-slate-900">
+          <p className="mt-4 text-base font-bold text-slate-900 sm:text-lg">
             {file ? "File ready for inspection" : "Drop or choose an image or video"}
           </p>
-          <p className="mt-2 max-w-md text-sm leading-relaxed text-slate-600">
+          <p className="mt-2 max-w-md text-xs leading-relaxed text-slate-600 sm:text-sm">
             PNG, JPG, WEBP, MP4, MOV, AVI, MKV, WEBM. Max {settings?.max_upload_mb ?? 80} MB. Video is
             sampled using the FPS and frame cap configured in Settings.
           </p>
           {file ? (
-            <div className="mt-4 inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-800 shadow-sm">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              <span className="max-w-[260px] truncate">{file.name}</span>
-              <span className="text-slate-400">({(file.size / (1024 * 1024)).toFixed(2)} MB)</span>
+            <div className="mt-4 inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-800 shadow-sm">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              <span className="max-w-[170px] truncate sm:max-w-[260px]">{file.name}</span>
+              <span className="shrink-0 text-slate-400">({(file.size / (1024 * 1024)).toFixed(2)} MB)</span>
             </div>
           ) : (
             <span className="mt-4 rounded-xl bg-slate-100 px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition group-hover:bg-teal-100 group-hover:text-teal-800">
@@ -130,7 +134,7 @@ export function AnalyzePage() {
           />
         </button>
 
-        <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 shadow-card">
+        <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card sm:p-6">
           <div>
             <span className="inline-flex rounded-lg bg-sky-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-sky-700">
               Detection Pipeline
@@ -165,24 +169,40 @@ export function AnalyzePage() {
           </div>
 
           <div className="mt-6 space-y-3">
-            <button
-              type="button"
-              disabled={!file || busy}
-              onClick={onSubmit}
-              className="aegis-btn-primary w-full py-3"
-            >
-              {busy ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Uploading media...</span>
-                </>
-              ) : (
-                <>
-                  <Play className="h-4 w-4" />
-                  <span>Start Detection</span>
-                </>
-              )}
-            </button>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <button
+                type="button"
+                disabled={!file || busy || isJobActive}
+                onClick={onSubmit}
+                className="aegis-btn-primary flex-1 py-3"
+              >
+                {busy || isJobActive ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    <span>{busy ? "Uploading media..." : "Processing frames..."}</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-4 w-4" aria-hidden="true" />
+                    <span>Start Detection</span>
+                  </>
+                )}
+              </button>
+              {file && !busy && !isJobActive ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFile(null);
+                    if (inputRef.current) inputRef.current.value = "";
+                  }}
+                  aria-label="Clear selected file"
+                  className="aegis-btn-secondary py-3"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                  <span>Clear</span>
+                </button>
+              ) : null}
+            </div>
 
             {job ? (
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700">

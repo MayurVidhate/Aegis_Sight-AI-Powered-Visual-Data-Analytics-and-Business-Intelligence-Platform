@@ -1,14 +1,17 @@
-import { CheckCircle2, Cpu, ShieldCheck, Sliders, User as UserIcon } from "lucide-react";
+import { CheckCircle2, Cpu, Loader2, ShieldCheck, Sliders, User as UserIcon } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../api";
-import { ErrorBanner, LoadingBlock } from "../components/EmptyState";
+import { ErrorBanner } from "../components/EmptyState";
 import { PageHeader } from "../components/PageHeader";
+import { Skeleton } from "../components/Skeleton";
 import { StatusBadge } from "../components/StatusBadge";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
 import type { AppSettings, SafetyRule } from "../types";
 
 export function SettingsPage() {
   const { user, isAuthenticated, updateProfile } = useAuth();
+  const toast = useToast();
   const [profileName, setProfileName] = useState("");
   const [currentPass, setCurrentPass] = useState("");
   const [newPass, setNewPass] = useState("");
@@ -20,6 +23,8 @@ export function SettingsPage() {
   const [rules, setRules] = useState<SafetyRule[]>([]);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [togglingRuleId, setTogglingRuleId] = useState<number | null>(null);
 
   useEffect(() => {
     if (user?.full_name) {
@@ -53,10 +58,13 @@ export function SettingsPage() {
         newPass || undefined
       );
       setProfileMsg("Profile updated successfully.");
+      toast.success("Account profile updated.");
       setCurrentPass("");
       setNewPass("");
     } catch (err) {
-      setProfileErr(err instanceof Error ? err.message : "Profile update failed.");
+      const msg = err instanceof Error ? err.message : "Profile update failed.";
+      setProfileErr(msg);
+      toast.error(msg);
     } finally {
       setProfileLoading(false);
     }
@@ -64,9 +72,10 @@ export function SettingsPage() {
 
   async function saveSettings(event: FormEvent) {
     event.preventDefault();
-    if (!settings) return;
+    if (!settings || savingSettings) return;
     setError("");
     setSaved("");
+    setSavingSettings(true);
     try {
       const next = await api.updateSettings({
         model_path: settings.model_path,
@@ -78,15 +87,29 @@ export function SettingsPage() {
       });
       setSettings(next);
       setSaved("Settings saved successfully.");
+      toast.success("Detection settings saved.");
       setRules(await api.rules());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Save failed");
+      const msg = err instanceof Error ? err.message : "Save failed";
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setSavingSettings(false);
     }
   }
 
   async function toggleRule(rule: SafetyRule) {
-    const next = await api.patchRule(rule.id, { enabled: !rule.enabled });
-    setRules((prev) => prev.map((item) => (item.id === rule.id ? next : item)));
+    if (togglingRuleId === rule.id) return;
+    setTogglingRuleId(rule.id);
+    try {
+      const next = await api.patchRule(rule.id, { enabled: !rule.enabled });
+      setRules((prev) => prev.map((item) => (item.id === rule.id ? next : item)));
+      toast.info(`${next.name} ${next.enabled ? "enabled" : "disabled"}.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update rule.");
+    } finally {
+      setTogglingRuleId(null);
+    }
   }
 
   async function saveAliases(rule: SafetyRule, value: string) {
@@ -94,12 +117,43 @@ export function SettingsPage() {
       .split(",")
       .map((part) => part.trim())
       .filter(Boolean);
-    const next = await api.patchRule(rule.id, { class_aliases: aliases });
-    setRules((prev) => prev.map((item) => (item.id === rule.id ? next : item)));
+    try {
+      const next = await api.patchRule(rule.id, { class_aliases: aliases });
+      setRules((prev) => prev.map((item) => (item.id === rule.id ? next : item)));
+      toast.success(`Updated aliases for ${next.name}.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save aliases.");
+    }
   }
 
   if (!settings) {
-    return error ? <ErrorBanner message={error} /> : <LoadingBlock label="Loading configuration..." />;
+    if (error) return <ErrorBanner message={error} />;
+    return (
+      <div role="status" aria-live="polite" aria-label="Loading configuration" className="space-y-6">
+        <div className="space-y-2">
+          <Skeleton className="h-5 w-28 rounded-full" />
+          <Skeleton className="h-8 w-52" />
+          <Skeleton className="h-4 w-80 max-w-full" />
+        </div>
+        <div className="aegis-card space-y-4 p-6">
+          <Skeleton className="h-5 w-48" />
+          <div className="grid gap-4 md:grid-cols-3">
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+          </div>
+          <Skeleton className="h-10 w-44" />
+        </div>
+        <div className="aegis-card space-y-4 p-6">
+          <Skeleton className="h-5 w-52" />
+          <Skeleton className="h-10 w-full" />
+          <div className="grid gap-4 md:grid-cols-2">
+            <Skeleton className="h-20 w-full" />
+            <Skeleton className="h-20 w-full" />
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -112,7 +166,7 @@ export function SettingsPage() {
 
       {/* Account Profile & Security Section */}
       {isAuthenticated && user && (
-        <section className="rounded-2xl border border-violet-200/80 bg-gradient-to-br from-violet-50/50 via-white to-white p-6 shadow-card">
+        <section className="rounded-2xl border border-violet-200/80 bg-gradient-to-br from-violet-50/50 via-white to-white p-4 shadow-card sm:p-6">
           <div className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-violet-100 text-violet-700">
               <UserIcon className="h-4 w-4" />
@@ -176,9 +230,16 @@ export function SettingsPage() {
               <button
                 type="submit"
                 disabled={profileLoading}
-                className="inline-flex items-center justify-center rounded-xl bg-violet-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm shadow-violet-600/20 transition hover:bg-violet-700 disabled:opacity-50"
+                className="aegis-focus-ring inline-flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm shadow-violet-600/20 transition-all duration-150 hover:bg-violet-700 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 sm:w-auto"
               >
-                {profileLoading ? "Updating Profile..." : "Update Account Profile"}
+                {profileLoading ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    <span>Updating Profile...</span>
+                  </>
+                ) : (
+                  <span>Update Account Profile</span>
+                )}
               </button>
             </div>
           </form>
@@ -194,14 +255,14 @@ export function SettingsPage() {
       ) : null}
 
       {/* YOLO Model Status */}
-      <div className="aegis-card p-5">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
+      <div className="aegis-card p-4 sm:p-5">
+        <div className="flex items-start gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
             <Cpu className="h-4 w-4" />
           </span>
-          <div>
+          <div className="min-w-0">
             <h2 className="text-sm font-bold text-slate-900">YOLO Model Status</h2>
-            <p className="text-xs text-slate-600">{settings.model.message}</p>
+            <p className="break-words text-xs text-slate-600">{settings.model.message}</p>
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
@@ -222,7 +283,7 @@ export function SettingsPage() {
       </div>
 
       {/* Detection Settings Form */}
-      <form onSubmit={saveSettings} className="aegis-card p-6 space-y-5">
+      <form onSubmit={saveSettings} className="aegis-card space-y-5 p-4 sm:p-6">
         <div className="flex items-center gap-2.5 border-b border-slate-200/80 pb-3">
           <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-100 text-teal-700">
             <Sliders className="h-4 w-4" />
@@ -311,8 +372,15 @@ export function SettingsPage() {
         </div>
 
         <div>
-          <button type="submit" className="aegis-btn-primary">
-            Save detection settings
+          <button type="submit" disabled={savingSettings} className="aegis-btn-primary w-full sm:w-auto">
+            {savingSettings ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <span>Saving settings...</span>
+              </>
+            ) : (
+              <span>Save detection settings</span>
+            )}
           </button>
         </div>
       </form>
@@ -336,13 +404,17 @@ export function SettingsPage() {
                   {rule.class_available === true ? <StatusBadge value="cleared" /> : null}
                   <button
                     type="button"
+                    disabled={togglingRuleId === rule.id}
                     onClick={() => toggleRule(rule)}
-                    className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                    className={`aegis-focus-ring inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 ${
                       rule.enabled
                         ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
                         : "border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200"
                     }`}
                   >
+                    {togglingRuleId === rule.id ? (
+                      <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                    ) : null}
                     {rule.enabled ? "Enabled" : "Disabled"}
                   </button>
                 </div>

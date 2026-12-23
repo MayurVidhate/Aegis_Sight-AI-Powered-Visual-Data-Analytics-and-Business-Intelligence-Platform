@@ -3,8 +3,10 @@ import { useState } from "react";
 import { api } from "../api";
 import { ErrorBanner } from "../components/EmptyState";
 import { PageHeader } from "../components/PageHeader";
+import { useToast } from "../context/ToastContext";
 
 export function ReportsPage() {
+  const toast = useToast();
   const [status, setStatus] = useState("");
   const [downloading, setDownloading] = useState<"csv" | "pdf" | null>(null);
   const [error, setError] = useState("");
@@ -25,8 +27,11 @@ export function ReportsPage() {
       link.remove();
 
       URL.revokeObjectURL(objectUrl);
+      toast.success(`Downloaded aegis-sight-report.${kind}.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Report download failed.");
+      const msg = err instanceof Error ? err.message : "Report download failed.";
+      setError(msg);
+      toast.error(msg);
     } finally {
       setDownloading(null);
     }
@@ -42,14 +47,16 @@ export function ReportsPage() {
 
       {error ? <ErrorBanner message={error} /> : null}
 
-      <div className="aegis-card p-6">
-        <div className="max-w-sm">
+      <div className="aegis-card p-4 sm:p-6">
+        <div className="w-full max-w-sm">
           <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
             Status Filter
           </label>
           <select
             value={status}
+            disabled={downloading !== null}
             onChange={(e) => setStatus(e.target.value)}
+            aria-label="Filter report findings by status"
             className="aegis-select mt-2 w-full"
           >
             <option value="">All stored findings</option>
@@ -107,7 +114,7 @@ export function ReportsPage() {
               type="button"
               onClick={() => handleDownload("pdf")}
               disabled={downloading !== null}
-              className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-violet-600/20 transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+              className="aegis-focus-ring mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-violet-600/20 transition-all duration-150 hover:bg-violet-700 active:scale-[0.98] disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
             >
               {downloading === "pdf" ? (
                 <>

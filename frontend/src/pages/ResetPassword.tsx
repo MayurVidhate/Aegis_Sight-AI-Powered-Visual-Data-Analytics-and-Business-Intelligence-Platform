@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Activity, AlertCircle, ArrowLeft, CheckCircle2, Lock } from "lucide-react";
+import { Activity, AlertCircle, ArrowLeft, CheckCircle2, Loader2, Lock } from "lucide-react";
 import { api } from "../api";
 
 export function ResetPasswordPage() {
@@ -63,22 +63,22 @@ export function ResetPasswordPage() {
           </p>
         </div>
 
-        <div className="rounded-3xl border border-slate-200/90 bg-white p-8 shadow-panel">
+        <div className="aegis-page-enter rounded-3xl border border-slate-200/90 bg-white p-8 shadow-panel">
           <h2 className="mb-1 text-xl font-bold text-slate-900">New Credentials</h2>
           <p className="mb-6 text-sm text-slate-600">
             Set a secure new password for your Aegis Sight account.
           </p>
 
           {!token && (
-            <div className="mb-5 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-800">
-              <AlertCircle className="h-5 w-5 shrink-0 text-amber-600" />
+            <div role="alert" className="mb-5 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-800">
+              <AlertCircle className="h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
               <span>No reset token provided. Please use the link sent to your email.</span>
             </div>
           )}
 
           {error && (
-            <div className="mb-5 flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-800">
-              <AlertCircle className="h-5 w-5 shrink-0 text-rose-600" />
+            <div role="alert" className="mb-5 flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-800">
+              <AlertCircle className="h-5 w-5 shrink-0 text-rose-600" aria-hidden="true" />
               <span>{error}</span>
             </div>
           )}
@@ -128,7 +128,14 @@ export function ResetPasswordPage() {
               disabled={loading || !token}
               className="aegis-btn-primary mt-2 w-full py-2.5"
             >
-              {loading ? "Updating..." : "Update Password"}
+              {loading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>Updating...</span>
+                </>
+              ) : (
+                <span>Update Password</span>
+              )}
             </button>
           </form>
 

@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { api, mediaSrc } from "../api";
 import { PageHeader } from "../components/PageHeader";
+import { useToast } from "../context/ToastContext";
 import type {
   AgentChatResponse,
   AgentConversation,
@@ -35,6 +36,7 @@ import type {
 } from "../types";
 
 export function VisionDeskPage() {
+  const toast = useToast();
   const [conversations, setConversations] = useState<AgentConversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<AgentMessage[]>([]);
@@ -59,6 +61,7 @@ export function VisionDeskPage() {
   const [evaluation, setEvaluation] = useState<EvaluationSummary | null>(null);
   const [evaluating, setEvaluating] = useState(false);
   const [activeSideTab, setActiveSideTab] = useState<"workflows" | "evaluation" | "history">("workflows");
+  const [inspectorOpenMobile, setInspectorOpenMobile] = useState(true);
 
   const [modalImage, setModalImage] = useState<string | null>(null);
   const [expandedCitations, setExpandedCitations] = useState<Record<string, boolean>>({});
@@ -100,6 +103,17 @@ export function VisionDeskPage() {
       // ignore
     }
   };
+
+  useEffect(() => {
+    if (!modalImage) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setModalImage(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [modalImage]);
 
   useEffect(() => {
     fetchConversations();
@@ -231,8 +245,9 @@ export function VisionDeskPage() {
           return m;
         })
       );
+      toast.success(`Incident ${incidentId} approved and logged.`);
     } catch (err: unknown) {
-      alert(`Approval error: ${err instanceof Error ? err.message : "Failed to approve incident."}`);
+      toast.error(err instanceof Error ? err.message : "Failed to approve incident.", "Approval error");
     } finally {
       setApprovingId(null);
     }
@@ -243,8 +258,9 @@ export function VisionDeskPage() {
     try {
       const res = await api.agent.evaluate();
       setEvaluation(res);
+      toast.success("Evaluation benchmark completed.");
     } catch (err: unknown) {
-      alert(`Evaluation error: ${err instanceof Error ? err.message : "Failed to run benchmark."}`);
+      toast.error(err instanceof Error ? err.message : "Failed to run benchmark.", "Evaluation error");
     } finally {
       setEvaluating(false);
     }
@@ -326,8 +342,8 @@ export function VisionDeskPage() {
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         {/* Left Column: Chat Area */}
-        <div className="aegis-card flex min-h-[680px] flex-col overflow-hidden lg:col-span-8">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50/80 px-5 py-3.5">
+        <div className="aegis-card flex min-h-[460px] min-w-0 flex-col overflow-hidden sm:min-h-[560px] lg:col-span-8 lg:min-h-[680px]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50/80 px-4 py-3 sm:px-5 sm:py-3.5">
             <div className="flex items-center gap-2.5">
               <span className="relative flex h-2.5 w-2.5">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
@@ -347,7 +363,7 @@ export function VisionDeskPage() {
             </div>
           </div>
 
-          <div className="max-h-[560px] flex-1 space-y-5 overflow-y-auto p-5">
+          <div className="max-h-[55vh] flex-1 space-y-4 overflow-y-auto p-3.5 sm:space-y-5 sm:p-5 lg:max-h-[560px]">
             {messages.length === 0 && (
               <div className="flex flex-col items-center justify-center py-10 text-center">
                 <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-violet-200 bg-violet-50 text-violet-600 shadow-sm">
@@ -388,7 +404,7 @@ export function VisionDeskPage() {
                 )}
 
                 <div
-                  className={`max-w-[85%] space-y-3 rounded-2xl p-4 text-xs leading-relaxed ${
+                  className={`min-w-0 max-w-[88%] space-y-3 break-words rounded-2xl p-3.5 text-xs leading-relaxed sm:max-w-[85%] sm:p-4 ${
                     msg.sender === "user"
                       ? "rounded-tr-none bg-violet-600 text-white shadow-sm"
                       : "rounded-tl-none border border-slate-200/80 bg-slate-50/80 text-slate-800 shadow-sm"
@@ -474,14 +490,16 @@ export function VisionDeskPage() {
                           return (
                             <div
                               key={i}
-                              className="rounded-xl border border-slate-200 bg-white p-2.5 transition"
+                              className="rounded-xl border border-slate-200 bg-white p-2.5 transition-colors"
                             >
-                              <div
+                              <button
+                                type="button"
+                                aria-expanded={isExpanded}
                                 onClick={() => toggleCitation(key)}
-                                className="flex cursor-pointer items-center justify-between gap-2"
+                                className="aegis-focus-ring flex w-full items-center justify-between gap-2 rounded-lg text-left"
                               >
                                 <div className="flex min-w-0 items-center gap-2">
-                                  <FileCheck className="h-3.5 w-3.5 shrink-0 text-violet-600" />
+                                  <FileCheck className="h-3.5 w-3.5 shrink-0 text-violet-600" aria-hidden="true" />
                                   <span className="truncate text-xs font-semibold text-slate-800">
                                     {c.document_name}
                                   </span>
@@ -494,12 +512,12 @@ export function VisionDeskPage() {
                                     Score: {Math.round(c.relevance_score * 100)}%
                                   </span>
                                   {isExpanded ? (
-                                    <ChevronUp className="h-3.5 w-3.5 text-slate-500" />
+                                    <ChevronUp className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
                                   ) : (
-                                    <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
+                                    <ChevronDown className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
                                   )}
                                 </div>
-                              </div>
+                              </button>
                               {isExpanded && (
                                 <p className="mt-2 rounded-lg border-l-2 border-violet-400 bg-slate-50 p-2.5 text-[11px] italic leading-relaxed text-slate-700">
                                   "{c.passage}"
@@ -514,9 +532,9 @@ export function VisionDeskPage() {
 
                   {msg.incident && (
                     <div className="mt-3 space-y-2 rounded-xl border border-amber-200 bg-amber-50/80 p-3">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
-                          <AlertTriangle className="h-3.5 w-3.5 text-amber-600" /> Incident Record:{" "}
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" /> Incident Record:{" "}
                           {msg.incident.id}
                         </span>
                         <span
@@ -532,7 +550,7 @@ export function VisionDeskPage() {
                       <p className="text-[11px] font-medium text-slate-700">{msg.incident.title}</p>
 
                       {msg.incident.status === "awaiting_approval" && (
-                        <div className="flex items-center justify-between border-t border-amber-200/80 pt-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-200/80 pt-2">
                           <span className="text-[10px] text-slate-600">
                             Assigned: {msg.incident.assigned_supervisor}
                           </span>
@@ -611,15 +629,16 @@ export function VisionDeskPage() {
             </div>
           )}
 
-          <div className="border-t border-slate-200/80 bg-slate-50/80 p-4">
+          <div className="border-t border-slate-200/80 bg-slate-50/80 p-3 sm:p-4">
             <form onSubmit={handleSubmit} className="space-y-3">
               <div className="flex items-center gap-2">
                 <input
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Ask a workplace safety question, or upload an image for PPE compliance..."
-                  className="aegis-input py-2.5 text-xs"
+                  placeholder="Ask a safety question or upload an image..."
+                  aria-label="Ask VisionDesk Agent"
+                  className="aegis-input min-w-0 flex-1 py-2.5 text-xs"
                 />
 
                 <input
@@ -634,30 +653,37 @@ export function VisionDeskPage() {
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   title="Upload worker image for YOLO inspection"
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition ${
+                  aria-label="Upload worker image for YOLO inspection"
+                  className={`aegis-focus-ring flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-all duration-150 active:scale-95 ${
                     selectedFile
                       ? "border-violet-400 bg-violet-100 text-violet-700"
                       : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                   }`}
                 >
-                  <ImageIcon className="h-4 w-4" />
+                  <ImageIcon className="h-4 w-4" aria-hidden="true" />
                 </button>
 
                 <button
                   type="submit"
+                  aria-label="Send message"
                   disabled={loading || (!query.trim() && !selectedFile)}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-600 text-white shadow-sm transition hover:bg-violet-700 disabled:opacity-40"
+                  className="aegis-focus-ring flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-600 text-white shadow-sm transition-all duration-150 hover:bg-violet-700 active:scale-95 disabled:pointer-events-none disabled:opacity-40"
                 >
-                  <Send className="h-4 w-4" />
+                  {loading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Send className="h-4 w-4" aria-hidden="true" />
+                  )}
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
-                <span className="font-semibold">Facility Zone Context:</span>
+              <div className="flex flex-col gap-1.5 text-[11px] text-slate-600 sm:flex-row sm:items-center sm:gap-2">
+                <span className="shrink-0 font-semibold">Facility Zone Context:</span>
                 <select
                   value={zone}
                   onChange={(e) => setZone(e.target.value)}
-                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-slate-700 focus:border-violet-500 focus:outline-none"
+                  aria-label="Facility zone context"
+                  className="w-full max-w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-slate-700 focus:border-violet-500 focus:outline-none sm:w-auto sm:py-1"
                 >
                   <option value="">Auto-Detect from Query</option>
                   <option value="Zone A">Zone A (Construction / General High-Risk)</option>
@@ -671,12 +697,38 @@ export function VisionDeskPage() {
         </div>
 
         {/* Right Column: Active Workflows & Assistant Controls */}
-        <div className="space-y-5 lg:col-span-4">
-          <div className="flex rounded-2xl border border-slate-200 bg-white p-1.5 text-xs shadow-sm">
+        <div className="min-w-0 space-y-4 lg:col-span-4 lg:space-y-5">
+          {/* Mobile / Tablet Collapsible Header */}
+          <button
+            type="button"
+            aria-expanded={inspectorOpenMobile}
+            onClick={() => setInspectorOpenMobile((prev) => !prev)}
+            className="aegis-focus-ring flex w-full items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left text-xs font-bold text-slate-800 shadow-sm lg:hidden"
+          >
+            <span className="flex items-center gap-2">
+              <Zap className="h-4 w-4 text-violet-600" aria-hidden="true" />
+              <span>Agent Workflows, Evaluation & Sessions</span>
+              {pendingIncidents.length > 0 ? (
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                  {pendingIncidents.length} review
+                </span>
+              ) : null}
+            </span>
+            {inspectorOpenMobile ? (
+              <ChevronUp className="h-4 w-4 text-slate-500" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-4 w-4 text-slate-500" aria-hidden="true" />
+            )}
+          </button>
+
+          <div className={`${inspectorOpenMobile ? "block" : "hidden"} space-y-5 lg:block`}>
+          <div className="flex rounded-2xl border border-slate-200 bg-white p-1.5 text-xs shadow-sm" role="tablist" aria-label="VisionDesk inspector panels">
             <button
               type="button"
+              role="tab"
+              aria-selected={activeSideTab === "workflows"}
               onClick={() => setActiveSideTab("workflows")}
-              className={`flex-1 rounded-xl py-2 font-semibold transition ${
+              className={`aegis-focus-ring flex-1 rounded-xl py-2 font-semibold transition-all duration-150 active:scale-[0.98] ${
                 activeSideTab === "workflows"
                   ? "bg-violet-600 text-white shadow-sm"
                   : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
@@ -686,8 +738,10 @@ export function VisionDeskPage() {
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={activeSideTab === "evaluation"}
               onClick={() => setActiveSideTab("evaluation")}
-              className={`flex-1 rounded-xl py-2 font-semibold transition ${
+              className={`aegis-focus-ring flex-1 rounded-xl py-2 font-semibold transition-all duration-150 active:scale-[0.98] ${
                 activeSideTab === "evaluation"
                   ? "bg-violet-600 text-white shadow-sm"
                   : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
@@ -697,8 +751,10 @@ export function VisionDeskPage() {
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={activeSideTab === "history"}
               onClick={() => setActiveSideTab("history")}
-              className={`flex-1 rounded-xl py-2 font-semibold transition ${
+              className={`aegis-focus-ring flex-1 rounded-xl py-2 font-semibold transition-all duration-150 active:scale-[0.98] ${
                 activeSideTab === "history"
                   ? "bg-violet-600 text-white shadow-sm"
                   : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
@@ -956,23 +1012,28 @@ export function VisionDeskPage() {
               )}
             </div>
           )}
+          </div>
         </div>
       </div>
 
       {/* Modal Evidence Viewer */}
       {modalImage && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Expanded detection evidence"
+          className="aegis-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
           onClick={() => setModalImage(null)}
         >
           <div
-            className="relative max-h-[90vh] max-w-4xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl"
+            className="aegis-modal-panel relative max-h-[90vh] max-w-4xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <button
               type="button"
               onClick={() => setModalImage(null)}
-              className="absolute right-4 top-4 z-10 rounded-full bg-white/90 p-2 text-slate-800 shadow-md transition hover:bg-white"
+              aria-label="Close evidence viewer"
+              className="aegis-focus-ring absolute right-4 top-4 z-10 rounded-full bg-white/90 p-2 text-slate-800 shadow-md transition hover:bg-white"
             >
               <X className="h-5 w-5" />
             </button>

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Activity, AlertCircle, ArrowRight, Lock, Mail, User } from "lucide-react";
+import { Activity, AlertCircle, ArrowRight, Loader2, Lock, Mail, User } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 export function RegisterPage() {
@@ -56,13 +56,13 @@ export function RegisterPage() {
           </p>
         </div>
 
-        <div className="rounded-3xl border border-slate-200/90 bg-white p-8 shadow-panel">
+        <div className="aegis-page-enter rounded-3xl border border-slate-200/90 bg-white p-8 shadow-panel">
           <h2 className="mb-1 text-xl font-bold text-slate-900">Create Account</h2>
           <p className="mb-6 text-sm text-slate-600">Join your site's safety monitoring workspace</p>
 
           {error && (
-            <div className="mb-5 flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-800">
-              <AlertCircle className="h-5 w-5 shrink-0 text-rose-600" />
+            <div role="alert" className="mb-5 flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-800">
+              <AlertCircle className="h-5 w-5 shrink-0 text-rose-600" aria-hidden="true" />
               <span>{error}</span>
             </div>
           )}
@@ -114,8 +114,17 @@ export function RegisterPage() {
             </div>
 
             <button type="submit" disabled={loading} className="aegis-btn-primary mt-2 w-full py-3">
-              {loading ? "Creating Account..." : "Create Account"}
-              {!loading && <ArrowRight className="h-4 w-4" />}
+              {loading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>Creating Account...</span>
+                </>
+              ) : (
+                <>
+                  <span>Create Account</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </>
+              )}
             </button>
           </form>
 

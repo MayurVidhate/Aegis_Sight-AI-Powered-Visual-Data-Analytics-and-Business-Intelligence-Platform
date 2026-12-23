@@ -15,12 +15,16 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { EmptyState, ErrorBanner, LoadingBlock } from "../components/EmptyState";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { EmptyState, ErrorBanner } from "../components/EmptyState";
 import { PageHeader } from "../components/PageHeader";
+import { TableSkeleton } from "../components/Skeleton";
 import { StatCard } from "../components/StatCard";
+import { useToast } from "../context/ToastContext";
 import type { DocumentPreview, ExtractedSafetyItem, SafetyDocument } from "../types";
 
 export function DocumentsPage() {
+  const toast = useToast();
   const [documents, setDocuments] = useState<SafetyDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -40,6 +44,10 @@ export function DocumentsPage() {
   const [extractionsLoading, setExtractionsLoading] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
 
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [reprocessingId, setReprocessingId] = useState<string | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const fetchDocuments = async () => {
@@ -56,6 +64,18 @@ export function DocumentsPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!previewDocId && !extractionsDocId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setPreviewDocId(null);
+        setExtractionsDocId(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [previewDocId, extractionsDocId]);
 
   useEffect(() => {
     fetchDocuments();
@@ -80,9 +100,12 @@ export function DocumentsPage() {
       const res = await api.documents.upload(fileArray);
       const duplicateCount = res.filter((d) => d.duplicate).length;
       if (duplicateCount > 0) {
-        alert(
-          `${duplicateCount} document(s) were recognized as identical duplicates and re-indexed without re-upload.`
+        toast.info(
+          `${duplicateCount} document(s) were recognized as identical duplicates and re-indexed without re-upload.`,
+          "Duplicate document detected"
         );
+      } else {
+        toast.success(`${res.length} document(s) uploaded for processing.`);
       }
       await fetchDocuments();
     } catch (err: unknown) {
@@ -99,24 +122,32 @@ export function DocumentsPage() {
     }
   };
 
-  const handleDelete = async (docId: string, name: string) => {
-    if (!confirm(`Are you sure you want to delete "${name}"? Extracted safety data will be unindexed.`)) {
-      return;
-    }
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    const { id, name } = deleteTarget;
+    setDeleting(true);
     try {
-      await api.documents.delete(docId);
-      setDocuments((prev) => prev.filter((d) => d.id !== docId));
+      await api.documents.delete(id);
+      setDocuments((prev) => prev.filter((d) => d.id !== id));
+      toast.success(`Removed "${name}" from library.`);
+      setDeleteTarget(null);
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Failed to delete document.");
+      toast.error(err instanceof Error ? err.message : "Failed to delete document.");
+    } finally {
+      setDeleting(false);
     }
   };
 
   const handleReprocess = async (docId: string) => {
+    setReprocessingId(docId);
     try {
       await api.documents.reprocess(docId);
       await fetchDocuments();
+      toast.info("Document queued for re-processing.");
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Failed to trigger reprocessing.");
+      toast.error(err instanceof Error ? err.message : "Failed to trigger reprocessing.");
+    } finally {
+      setReprocessingId(null);
     }
   };
 
@@ -128,7 +159,7 @@ export function DocumentsPage() {
       const res = await api.documents.preview(doc.id);
       setPreviewData(res);
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Failed to fetch document pages.");
+      toast.error(err instanceof Error ? err.message : "Failed to fetch document pages.");
       setPreviewDocId(null);
     } finally {
       setPreviewLoading(false);
@@ -144,7 +175,7 @@ export function DocumentsPage() {
       const res = await api.documents.extractions(doc.id);
       setExtractionsList(res);
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Failed to fetch safety extractions.");
+      toast.error(err instanceof Error ? err.message : "Failed to fetch safety extractions.");
       setExtractionsDocId(null);
     } finally {
       setExtractionsLoading(false);
@@ -232,7 +263,18 @@ export function DocumentsPage() {
   const totalProcessing = documents.filter((d) => d.status === "uploaded" || d.status === "processing").length;
   const totalPages = documents.reduce((acc, d) => acc + (d.page_count || 0), 0);
 
-  if (loading) return <LoadingBlock label="Loading document library..." />;
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          eyebrow="Knowledge & Safety Documents"
+          title="Document Library"
+          description="Upload site protocols, OSHA manuals, and safety checklists for automated intelligence extraction."
+        />
+        <TableSkeleton rows={5} columns={6} />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -275,7 +317,7 @@ export function DocumentsPage() {
       {error && <ErrorBanner message={error} />}
 
       {/* Summary Stat Grid */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Total Documents"
           value={documents.length}
@@ -311,17 +353,19 @@ export function DocumentsPage() {
       </div>
 
       {/* Drag & Drop Area */}
-      <div
+      <button
+        type="button"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
           handleFileUpload(e.dataTransfer.files);
         }}
         onClick={() => fileInputRef.current?.click()}
-        className="group flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-white p-8 text-center shadow-card transition hover:border-teal-400 hover:bg-teal-50/30"
+        disabled={uploading}
+        className="aegis-focus-ring group flex w-full cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-white p-5 text-center shadow-card transition-all duration-200 hover:border-teal-400 hover:bg-teal-50/30 active:scale-[0.995] disabled:pointer-events-none disabled:opacity-60 sm:p-8"
       >
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-teal-700 ring-1 ring-teal-200/70 transition group-hover:scale-105 group-hover:bg-teal-100">
-          <Upload className="h-6 w-6" />
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-teal-700 ring-1 ring-teal-200/70 transition-transform duration-200 group-hover:scale-105 group-hover:bg-teal-100">
+          <Upload className="h-6 w-6" aria-hidden="true" />
         </div>
         <h3 className="mt-3 text-sm font-bold text-slate-900">
           Drop safety manuals, SOPs, or inspection checklists here
@@ -329,28 +373,40 @@ export function DocumentsPage() {
         <p className="mt-1 text-xs text-slate-600">
           Supports PDF, DOCX, TXT, and CSV up to 25MB · Automated chunking and deduplication
         </p>
-      </div>
+      </button>
 
       {/* Filter and Search Bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative max-w-sm flex-1">
-          <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
+          <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Filter documents by name..."
-            className="aegis-input py-2 pl-10 text-xs"
+            aria-label="Filter documents by name"
+            className="aegis-input py-2 pl-10 pr-8 text-xs"
           />
+          {searchQuery ? (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              aria-label="Clear document search"
+              className="aegis-focus-ring absolute right-2 top-1.5 rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          ) : null}
         </div>
 
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm" role="group" aria-label="Filter documents by status">
           {["all", "processed", "pending", "failed"].map((f) => (
             <button
               key={f}
               type="button"
+              aria-pressed={statusFilter === f}
               onClick={() => setStatusFilter(f)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition ${
+              className={`aegis-focus-ring rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition-all duration-150 ${
                 statusFilter === f
                   ? "bg-teal-600 text-white shadow-sm"
                   : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
@@ -364,12 +420,104 @@ export function DocumentsPage() {
 
       {/* Documents Table */}
       {filteredDocuments.length === 0 ? (
-        <EmptyState title="No documents found">
-          Upload safety manuals, policies, or site rules to start querying them with semantic AI.
+        <EmptyState
+          title="No documents found"
+          action={
+            searchQuery || statusFilter !== "all" ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery("");
+                  setStatusFilter("all");
+                }}
+                className="aegis-btn-secondary py-2 text-xs"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Clear filters</span>
+              </button>
+            ) : undefined
+          }
+        >
+          {searchQuery || statusFilter !== "all"
+            ? "No documents match the current search or status filter."
+            : "Upload safety manuals, policies, or site rules to start querying them with semantic AI."}
         </EmptyState>
       ) : (
-        <div className="aegis-card overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="aegis-card aegis-page-enter overflow-hidden">
+          {/* Mobile Card Layout */}
+          <div className="divide-y divide-slate-200/80 md:hidden">
+            {filteredDocuments.map((doc) => (
+              <div key={doc.id} className="space-y-3 p-4">
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="shrink-0">{getExtBadge(doc.file_ext)}</span>
+                    <span className="truncate text-sm font-semibold text-slate-900" title={doc.original_filename}>
+                      {doc.original_filename}
+                    </span>
+                  </div>
+                  <div className="shrink-0">{getStatusBadge(doc.status, doc.needs_ocr)}</div>
+                </div>
+
+                {doc.error_message && (
+                  <p className="text-xs text-rose-700">{doc.error_message}</p>
+                )}
+
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                  <span>
+                    {doc.page_count > 0
+                      ? `${doc.page_count} ${doc.file_ext === ".csv" ? "rows" : "pages"}`
+                      : "Pending parse"}
+                  </span>
+                  <span>·</span>
+                  <span>{formatBytes(doc.size_bytes)}</span>
+                  <span>·</span>
+                  <span>{new Date(doc.created_at).toLocaleDateString()}</span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => openPreview(doc)}
+                    className="aegis-focus-ring inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-sky-200 hover:bg-sky-50 hover:text-sky-700"
+                  >
+                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Preview</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openExtractions(doc)}
+                    className="aegis-focus-ring inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700"
+                  >
+                    <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Rules</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={reprocessingId === doc.id}
+                    onClick={() => handleReprocess(doc.id)}
+                    aria-label={`Reprocess ${doc.original_filename}`}
+                    className="aegis-focus-ring inline-flex min-h-[36px] items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-slate-600 transition hover:border-teal-200 hover:bg-teal-50 hover:text-teal-700 disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${reprocessingId === doc.id ? "animate-spin text-teal-600" : ""}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget({ id: doc.id, name: doc.original_filename })}
+                    aria-label={`Delete ${doc.original_filename}`}
+                    className="aegis-focus-ring ml-auto inline-flex min-h-[36px] items-center justify-center rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-rose-700 transition hover:bg-rose-100"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Tablet & Desktop Table Layout */}
+          <div className="hidden overflow-x-auto md:block">
             <table className="min-w-full text-left text-sm text-slate-600">
               <thead className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-bold uppercase tracking-wider text-slate-600">
                 <tr>
@@ -383,7 +531,10 @@ export function DocumentsPage() {
               </thead>
               <tbody className="divide-y divide-slate-200/70">
                 {filteredDocuments.map((doc) => (
-                  <tr key={doc.id} className="transition hover:bg-teal-50/30">
+                  <tr
+                    key={doc.id}
+                    className="transition-colors duration-150 hover:bg-teal-50/40 focus-within:bg-teal-50/30"
+                  >
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-2.5">
                         {getExtBadge(doc.file_ext)}
@@ -425,32 +576,40 @@ export function DocumentsPage() {
                         <button
                           type="button"
                           onClick={() => openPreview(doc)}
-                          className="rounded-lg p-1.5 text-slate-500 transition hover:bg-sky-50 hover:text-sky-700"
+                          className="aegis-focus-ring rounded-lg p-1.5 text-slate-500 transition-all duration-150 hover:bg-sky-50 hover:text-sky-700 active:scale-95"
                           title="View document text pages"
+                          aria-label={`Preview ${doc.original_filename}`}
                         >
-                          <Eye className="h-4 w-4" />
+                          <Eye className="h-4 w-4" aria-hidden="true" />
                         </button>
                         <button
                           type="button"
                           onClick={() => openExtractions(doc)}
-                          className="rounded-lg p-1.5 text-slate-500 transition hover:bg-violet-50 hover:text-violet-700"
+                          className="aegis-focus-ring rounded-lg p-1.5 text-slate-500 transition-all duration-150 hover:bg-violet-50 hover:text-violet-700 active:scale-95"
                           title="View extracted safety intelligence"
+                          aria-label={`View extractions for ${doc.original_filename}`}
                         >
-                          <ShieldAlert className="h-4 w-4" />
+                          <ShieldAlert className="h-4 w-4" aria-hidden="true" />
                         </button>
                         <button
                           type="button"
+                          disabled={reprocessingId === doc.id}
                           onClick={() => handleReprocess(doc.id)}
-                          className="rounded-lg p-1.5 text-slate-500 transition hover:bg-teal-50 hover:text-teal-700"
+                          className="aegis-focus-ring rounded-lg p-1.5 text-slate-500 transition-all duration-150 hover:bg-teal-50 hover:text-teal-700 active:scale-95 disabled:opacity-50"
                           title="Re-run extraction pipeline"
+                          aria-label={`Reprocess ${doc.original_filename}`}
                         >
-                          <RefreshCw className="h-4 w-4" />
+                          <RefreshCw
+                            className={`h-4 w-4 ${reprocessingId === doc.id ? "animate-spin text-teal-600" : ""}`}
+                            aria-hidden="true"
+                          />
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleDelete(doc.id, doc.original_filename)}
-                          className="rounded-lg p-1.5 text-slate-500 transition hover:bg-rose-50 hover:text-rose-700"
+                          onClick={() => setDeleteTarget({ id: doc.id, name: doc.original_filename })}
+                          className="aegis-focus-ring rounded-lg p-1.5 text-slate-500 transition hover:bg-rose-50 hover:text-rose-700"
                           title="Delete document"
+                          aria-label={`Delete ${doc.original_filename}`}
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -466,11 +625,16 @@ export function DocumentsPage() {
 
       {/* Document Pages Preview Modal */}
       {previewDocId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-sm">
-          <div className="flex max-h-[90vh] w-full max-w-4xl flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Document pages preview"
+          className="aegis-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-sm"
+        >
+          <div className="aegis-modal-panel flex max-h-[90vh] w-full max-w-4xl flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3.5 sm:px-6 sm:py-4">
+              <div className="min-w-0">
+                <h3 className="truncate text-base font-bold text-slate-900">
                   {previewData?.document.original_filename || "Document Viewer"}
                 </h3>
                 <p className="text-xs text-slate-500">
@@ -480,13 +644,14 @@ export function DocumentsPage() {
               <button
                 type="button"
                 onClick={() => setPreviewDocId(null)}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                aria-label="Close document preview"
+                className="aegis-focus-ring shrink-0 rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="flex flex-1 flex-col overflow-hidden p-6">
+            <div className="flex flex-1 flex-col overflow-hidden p-4 sm:p-6">
               {previewLoading ? (
                 <div className="flex flex-1 items-center justify-center py-16">
                   <Loader2 className="h-8 w-8 animate-spin text-teal-600" />
@@ -537,25 +702,31 @@ export function DocumentsPage() {
 
       {/* Safety Extractions Modal */}
       {extractionsDocId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-sm">
-          <div className="flex max-h-[90vh] w-full max-w-4xl flex-col rounded-2xl border border-violet-200 bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-              <div>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Extracted safety intelligence"
+          className="aegis-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-sm"
+        >
+          <div className="aegis-modal-panel flex max-h-[90vh] w-full max-w-4xl flex-col rounded-2xl border border-violet-200 bg-white shadow-2xl">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3.5 sm:px-6 sm:py-4">
+              <div className="min-w-0">
                 <h3 className="text-base font-bold text-slate-900">Extracted Safety Intelligence</h3>
-                <p className="text-xs font-medium text-violet-700">
+                <p className="truncate text-xs font-medium text-violet-700">
                   {extractionsDocName} · {extractionsList.length} categorized safety items
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setExtractionsDocId(null)}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                aria-label="Close extracted safety intelligence"
+                className="aegis-focus-ring shrink-0 rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="flex flex-1 flex-col space-y-4 overflow-hidden p-6">
+            <div className="flex flex-1 flex-col space-y-4 overflow-hidden p-4 sm:p-6">
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
                   "all",
@@ -629,6 +800,26 @@ export function DocumentsPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="Delete safety document?"
+        description={
+          <>
+            You are about to permanently delete{" "}
+            <span className="font-semibold text-slate-900">{deleteTarget?.name}</span>. Extracted safety
+            rules and vectorized search chunks from this file will be removed.
+          </>
+        }
+        confirmLabel="Delete document"
+        cancelLabel="Keep document"
+        tone="danger"
+        busy={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => {
+          if (!deleting) setDeleteTarget(null);
+        }}
+      />
     </div>
   );
 }

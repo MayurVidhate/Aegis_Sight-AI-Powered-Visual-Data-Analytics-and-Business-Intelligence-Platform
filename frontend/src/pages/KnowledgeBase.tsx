@@ -9,11 +9,13 @@ import {
   Search,
   ShieldAlert,
   Sparkles,
+  X,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
-import { EmptyState, ErrorBanner, LoadingBlock } from "../components/EmptyState";
+import { EmptyState, ErrorBanner } from "../components/EmptyState";
 import { PageHeader } from "../components/PageHeader";
+import { Skeleton } from "../components/Skeleton";
 import { StatCard } from "../components/StatCard";
 import type { ExtractedSafetyItem, KnowledgeSearchResponse } from "../types";
 
@@ -128,7 +130,7 @@ export function KnowledgeBasePage() {
       />
 
       {/* KPI Stats Banner */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Indexed Documents"
           value={stats?.processed_documents ?? 0}
@@ -164,37 +166,41 @@ export function KnowledgeBasePage() {
       </div>
 
       {/* Tabs */}
-      <div className="inline-flex flex-wrap items-center gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
+      <div className="flex w-full flex-col gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm sm:inline-flex sm:w-auto sm:flex-row sm:flex-wrap sm:items-center" role="tablist" aria-label="Knowledge base modes">
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === "search"}
           onClick={() => setActiveTab("search")}
-          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+          className={`aegis-focus-ring flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all duration-150 active:scale-[0.98] ${
             activeTab === "search"
               ? "bg-teal-600 text-white shadow-sm"
               : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
           }`}
         >
-          <Search className="h-4 w-4" />
+          <Search className="h-4 w-4" aria-hidden="true" />
           <span>Semantic Question Answering</span>
         </button>
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === "catalog"}
           onClick={() => setActiveTab("catalog")}
-          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+          className={`aegis-focus-ring flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all duration-150 active:scale-[0.98] ${
             activeTab === "catalog"
               ? "bg-teal-600 text-white shadow-sm"
               : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
           }`}
         >
-          <BookOpen className="h-4 w-4" />
+          <BookOpen className="h-4 w-4" aria-hidden="true" />
           <span>Safety Rules Catalog ({catalogItems.length})</span>
         </button>
       </div>
 
       {activeTab === "search" ? (
-        <div className="space-y-6">
-          <div className="aegis-card p-6">
+        <div className="aegis-page-enter space-y-6">
+          <div className="aegis-card p-4 sm:p-6">
             <form onSubmit={handleSearch} className="space-y-4">
               <div className="relative flex flex-col gap-2 sm:block">
                 <Search className="pointer-events-none absolute left-4 top-3.5 h-5 w-5 text-slate-400" />
@@ -203,6 +209,7 @@ export function KnowledgeBasePage() {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Ask any safety question (e.g. 'What PPE is mandatory in Zone A?')"
+                  aria-label="Ask a safety question"
                   className="aegis-input py-3.5 pl-12 sm:pr-36"
                 />
                 <button
@@ -295,9 +302,9 @@ export function KnowledgeBasePage() {
                         className="aegis-card-hover flex flex-col justify-between p-4"
                       >
                         <div>
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <span
-                              className="max-w-[200px] truncate rounded-lg bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-800"
+                              className="min-w-0 max-w-full truncate rounded-lg bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-800 sm:max-w-[200px]"
                               title={hit.document_name}
                             >
                               {hit.document_name}
@@ -331,9 +338,9 @@ export function KnowledgeBasePage() {
           )}
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="aegis-page-enter space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter safety rules by category">
               {[
                 "all",
                 "ppe_requirements",
@@ -346,8 +353,9 @@ export function KnowledgeBasePage() {
                 <button
                   key={cat}
                   type="button"
+                  aria-pressed={catalogCategory === cat}
                   onClick={() => handleCategoryChange(cat)}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-semibold capitalize transition ${
+                  className={`aegis-focus-ring rounded-xl px-3 py-1.5 text-xs font-semibold capitalize transition-all duration-150 active:scale-[0.98] ${
                     catalogCategory === cat
                       ? "bg-violet-600 text-white shadow-sm"
                       : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"
@@ -359,21 +367,62 @@ export function KnowledgeBasePage() {
             </div>
 
             <div className="relative w-full sm:w-64">
-              <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
               <input
                 type="text"
                 value={catalogSearch}
                 onChange={(e) => setCatalogSearch(e.target.value)}
                 placeholder="Search catalog rules..."
-                className="aegis-input py-1.5 pl-8 text-xs"
+                aria-label="Search catalog rules"
+                className="aegis-input py-1.5 pl-8 pr-8 text-xs"
               />
+              {catalogSearch ? (
+                <button
+                  type="button"
+                  onClick={() => setCatalogSearch("")}
+                  aria-label="Clear catalog search"
+                  className="aegis-focus-ring absolute right-1.5 top-1 rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              ) : null}
             </div>
           </div>
 
           {catalogLoading ? (
-            <LoadingBlock label="Filtering safety catalog..." />
+            <div role="status" aria-live="polite" aria-label="Filtering safety catalog" className="grid gap-3 sm:grid-cols-2">
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <div key={idx} className="aegis-card space-y-3 p-4">
+                  <div className="flex items-center justify-between">
+                    <Skeleton className="h-5 w-28 rounded-full" />
+                    <Skeleton className="h-4 w-24" />
+                  </div>
+                  <Skeleton className="h-4 w-3/4" />
+                  <Skeleton className="h-14 w-full" />
+                </div>
+              ))}
+            </div>
           ) : filteredCatalogItems.length === 0 ? (
-            <EmptyState title="No items found in this category">
+            <EmptyState
+              title="No items found in this category"
+              action={
+                catalogSearch || catalogCategory !== "all" ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCatalogSearch("");
+                      if (catalogCategory !== "all") {
+                        handleCategoryChange("all");
+                      }
+                    }}
+                    className="aegis-btn-secondary py-2 text-xs"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Reset catalog filters</span>
+                  </button>
+                ) : undefined
+              }
+            >
               Upload more documents to extract safety guidelines and workplace hazards automatically.
             </EmptyState>
           ) : (

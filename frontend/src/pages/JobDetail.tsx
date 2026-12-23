@@ -34,9 +34,9 @@ export function JobDetailPage() {
     <div className="space-y-6">
       <Link
         to="/history"
-        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 hover:text-teal-700"
+        className="aegis-focus-ring inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition-all duration-150 hover:bg-slate-50 hover:text-teal-700 active:scale-[0.98]"
       >
-        <ArrowLeft className="h-3.5 w-3.5" />
+        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
         <span>Back to History</span>
       </Link>
 
@@ -81,7 +81,7 @@ export function JobDetailPage() {
                   key={item.id}
                   type="button"
                   onClick={() => setFrame(item.frame_index)}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                  className={`aegis-focus-ring rounded-xl px-3 py-1.5 text-xs font-semibold transition-all duration-150 active:scale-[0.98] ${
                     frame === item.frame_index
                       ? "bg-teal-600 text-white shadow-sm"
                       : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
